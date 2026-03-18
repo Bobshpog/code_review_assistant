@@ -4,7 +4,7 @@ export type Severity = "critical" | "warning" | "info";
 export type Category = "syntax" | "security" | "performance" | "logic" | "style";
 export type Source = "tree-sitter" | "semgrep" | "lizard" | "ruff" | "biome" | "ai";
 export type Phase = "idle" | "tools" | "agents" | "done" | "error";
-export type AgentStatus = "pending" | "running" | "complete";
+export type AgentStatus = "pending" | "running" | "complete" | "error";
 
 // Domain models
 export interface LineRange {
@@ -34,6 +34,6 @@ export type SSEEvent =
   | { type: "tools_complete"; finding_count: number; error_count: number }
   | { type: "finding"; finding: Finding }
   | { type: "agent_start"; agent: string }
-  | { type: "agent_complete"; agent: string; finding_count: number }
+  | { type: "agent_complete"; agent: string; finding_count: number; error?: string }
   | { type: "summary"; summary: string; score: number }
   | { type: "error"; error: string; detail?: string };

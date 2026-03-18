@@ -61,21 +61,32 @@ async def call_reviewer(
     return response.choices[0].message.content
 
 
+class ReviewerResult:
+    """Result from a single reviewer — either response text or error."""
+    def __init__(self, text: str = "[]", error: str | None = None):
+        self.text = text
+        self.error = error
+
+
 async def run_parallel_reviewers(
     user_message: str,
     timeout: float = 15.0,
-) -> dict[str, str]:
-    """Run 3 reviewer agents in parallel."""
+) -> dict[str, ReviewerResult]:
+    """Run 3 reviewer agents in parallel. Returns per-reviewer results with error info."""
     tasks = {
         name: asyncio.create_task(call_reviewer(prompt, user_message, timeout))
         for name, prompt in REVIEWER_CONFIGS
     }
 
-    results: dict[str, str] = {}
+    results: dict[str, ReviewerResult] = {}
     for name, task in tasks.items():
         try:
-            results[name] = await task
-        except (asyncio.TimeoutError, Exception) as e:
+            text = await task
+            results[name] = ReviewerResult(text=text)
+        except asyncio.TimeoutError:
+            logger.warning(f"Reviewer {name} timed out after {timeout}s")
+            results[name] = ReviewerResult(error=f"Timed out after {timeout}s")
+        except Exception as e:
             logger.warning(f"Reviewer {name} failed: {e}")
-            results[name] = "[]"
+            results[name] = ReviewerResult(error=str(e))
     return results

@@ -23,6 +23,7 @@ class AgentCompleteEvent(BaseModel):
     type: Literal[SSEEventType.AGENT_COMPLETE] = SSEEventType.AGENT_COMPLETE
     agent: str
     finding_count: int = Field(ge=0)
+    error: str | None = None  # set when this reviewer failed
 
 class SummaryEvent(BaseModel):
     type: Literal[SSEEventType.SUMMARY] = SSEEventType.SUMMARY

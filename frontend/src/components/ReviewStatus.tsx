@@ -5,15 +5,24 @@ interface ReviewStatusProps {
   toolFindingCount: number;
   toolErrorCount: number;
   agents: Record<string, AgentStatus>;
+  agentErrors: Record<string, string>;
 }
 
 const STATUS_ICON: Record<AgentStatus, string> = {
   pending: "○",
   running: "◌",
   complete: "✓",
+  error: "✗",
 };
 
-export function ReviewStatus({ phase, toolFindingCount, toolErrorCount, agents }: ReviewStatusProps) {
+const STATUS_COLOR: Record<AgentStatus, string> = {
+  pending: "text-gray-400",
+  running: "text-blue-600 animate-pulse",
+  complete: "text-green-600",
+  error: "text-red-500",
+};
+
+export function ReviewStatus({ phase, toolFindingCount, toolErrorCount, agents, agentErrors }: ReviewStatusProps) {
   if (phase === "idle") return null;
 
   return (
@@ -32,14 +41,22 @@ export function ReviewStatus({ phase, toolFindingCount, toolErrorCount, agents }
 
       {/* Agent progress */}
       {(phase === "agents" || phase === "done" || phase === "error") && (
-        <div className="flex gap-4">
-          {Object.entries(agents).map(([name, status]) => (
-            <span key={name} className="flex items-center gap-1">
-              <span className={status === "complete" ? "text-green-600" : status === "running" ? "text-blue-600 animate-pulse" : "text-gray-400"}>
-                {STATUS_ICON[status]}
+        <div className="space-y-1">
+          <div className="flex gap-4">
+            {Object.entries(agents).map(([name, status]) => (
+              <span key={name} className="flex items-center gap-1">
+                <span className={STATUS_COLOR[status]}>
+                  {STATUS_ICON[status]}
+                </span>
+                <span className={`capitalize ${status === "error" ? "text-red-500" : ""}`}>{name}</span>
               </span>
-              <span className="capitalize">{name}</span>
-            </span>
+            ))}
+          </div>
+          {/* Show per-agent errors */}
+          {Object.entries(agentErrors).map(([name, err]) => (
+            <div key={name} className="text-xs text-red-500 pl-2">
+              {name}: {err}
+            </div>
           ))}
         </div>
       )}

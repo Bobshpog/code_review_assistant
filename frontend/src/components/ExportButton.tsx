@@ -4,21 +4,33 @@ interface ExportButtonProps {
   findings: Finding[];
   summary: ReviewSummary | null;
   language: Language;
+  codeSnapshot: string;  // snapshot of the code at review time
 }
 
-const CATEGORY_ORDER: Category[] = ["security", "performance", "logic", "style"];
+const CATEGORY_ORDER: Category[] = ["syntax", "security", "performance", "logic", "style"];
 
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-function generateMarkdown(findings: Finding[], summary: ReviewSummary | null, language: Language): string {
+function generateMarkdown(
+  findings: Finding[],
+  summary: ReviewSummary | null,
+  language: Language,
+  codeSnapshot: string,
+): string {
   const lines: string[] = [
     "# Code Review Report",
     "",
     `**Language:** ${capitalize(language)}`,
     `**Score:** ${summary?.score ?? "N/A"}/100`,
     `**Summary:** ${summary?.summary ?? "Review in progress"}`,
+    "",
+    "## Reviewed Code",
+    "",
+    "```" + language,
+    codeSnapshot,
+    "```",
     "",
     "## Findings",
     "",
@@ -30,7 +42,7 @@ function generateMarkdown(findings: Finding[], summary: ReviewSummary | null, la
     lines.push(`### ${capitalize(cat)}`, "");
     for (const f of catFindings) {
       const line = f.line_range ? ` (line ${f.line_range.start})` : "";
-      lines.push(`- **${f.severity.toUpperCase()}**: ${f.title}${line}`);
+      lines.push(`- **${f.severity.toUpperCase()}** [${f.source}]: ${f.title}${line}`);
       lines.push(`  ${f.description}`);
       lines.push(`  *Suggestion:* ${f.suggestion}`);
       if (f.fixed_code) {
@@ -43,9 +55,9 @@ function generateMarkdown(findings: Finding[], summary: ReviewSummary | null, la
   return lines.join("\n");
 }
 
-export function ExportButton({ findings, summary, language }: ExportButtonProps) {
+export function ExportButton({ findings, summary, language, codeSnapshot }: ExportButtonProps) {
   const handleExport = () => {
-    const md = generateMarkdown(findings, summary, language);
+    const md = generateMarkdown(findings, summary, language, codeSnapshot);
     const blob = new Blob([md], { type: "text/markdown" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");

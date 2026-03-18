@@ -74,14 +74,15 @@ async def run_review(
             user_message, timeout=config.agent_timeout_seconds
         )
 
-        for name, raw_response in reviewer_results.items():
-            agent_findings = extract_findings(raw_response, code)
+        for name, result in reviewer_results.items():
+            agent_findings = extract_findings(result.text, code)
             for finding in agent_findings:
                 yield sse(FindingEvent(finding=finding))
             all_findings.extend(agent_findings)
             yield sse(AgentCompleteEvent(
                 agent=name,
                 finding_count=len(agent_findings),
+                error=result.error,
             ))
 
     except Exception as e:

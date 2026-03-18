@@ -12,6 +12,7 @@ export function useStreamingReview() {
   const [toolStats, setToolStats] = useState<{ findings: number; errors: number } | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [agentErrors, setAgentErrors] = useState<Record<string, string>>({});
   const abortRef = useRef<AbortController | null>(null);
 
   const startReview = useCallback(async (code: string, language: Language) => {
@@ -23,6 +24,7 @@ export function useStreamingReview() {
     setSummary(null);
     setToolStats(null);
     setError(null);
+    setAgentErrors({});
     setPhase("tools");
     setAgents({ security: "pending", performance: "pending", quality: "pending" });
 
@@ -84,7 +86,10 @@ export function useStreamingReview() {
               setAgents((prev) => ({ ...prev, [event.agent]: "running" }));
               break;
             case "agent_complete":
-              setAgents((prev) => ({ ...prev, [event.agent]: "complete" }));
+              setAgents((prev) => ({ ...prev, [event.agent]: event.error ? "error" : "complete" }));
+              if (event.error) {
+                setAgentErrors((prev) => ({ ...prev, [event.agent]: event.error! }));
+              }
               break;
             case "summary":
               setSummary({ summary: event.summary, score: event.score });
@@ -112,5 +117,5 @@ export function useStreamingReview() {
     setPhase("idle");
   }, []);
 
-  return { findings, agents, summary, toolStats, phase, error, startReview, cancelReview };
+  return { findings, agents, agentErrors, summary, toolStats, phase, error, startReview, cancelReview };
 }

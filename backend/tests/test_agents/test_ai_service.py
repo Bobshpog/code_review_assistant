@@ -16,8 +16,9 @@ async def test_parallel_reviewers_all_succeed():
         results = await run_parallel_reviewers("test message", timeout=5.0)
 
     assert len(results) == 3
-    assert all(r == "[]" for r in results.values())
     assert set(results.keys()) == {"security", "performance", "quality"}
+    assert all(r.text == "[]" for r in results.values())
+    assert all(r.error is None for r in results.values())
 
 
 @pytest.mark.asyncio
@@ -29,15 +30,17 @@ async def test_parallel_reviewers_one_fails():
         call_count += 1
         if call_count == 2:
             raise RuntimeError("API error")
-        return _make_litellm_response('[{"category":"security","severity":"info","title":"t","description":"d","suggestion":"s"}]')
+        return _make_litellm_response("[]")
 
     with patch("litellm.acompletion", new_callable=AsyncMock, side_effect=mock_acompletion):
         results = await run_parallel_reviewers("test", timeout=5.0)
 
     assert len(results) == 3
-    # One failed -> "[]", two succeeded
-    empty = [v for v in results.values() if v == "[]"]
-    assert len(empty) >= 1
+    errored = [r for r in results.values() if r.error is not None]
+    succeeded = [r for r in results.values() if r.error is None]
+    assert len(errored) >= 1
+    assert len(succeeded) >= 1
+    assert "API error" in errored[0].error
 
 
 @pytest.mark.asyncio
@@ -50,7 +53,8 @@ async def test_parallel_reviewers_timeout():
         results = await run_parallel_reviewers("test", timeout=0.1)
 
     assert len(results) == 3
-    assert all(r == "[]" for r in results.values())  # all timed out
+    assert all(r.error is not None for r in results.values())
+    assert all("Timed out" in r.error for r in results.values())
 
 
 @pytest.mark.asyncio

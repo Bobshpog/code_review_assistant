@@ -13,13 +13,15 @@ import type { Language } from "./types/review";
 function App() {
   const [code, setCode] = useState("");
   const [language, setLanguage] = useState<Language>("python");
+  const [codeSnapshot, setCodeSnapshot] = useState("");  // frozen at review time
   const editorRef = useRef<CodeEditorHandle>(null);
 
-  const { findings, agents, summary, toolStats, phase, error, startReview, cancelReview } =
+  const { findings, agents, agentErrors, summary, toolStats, phase, error, startReview, cancelReview } =
     useStreamingReview();
 
   const handleReview = useCallback(() => {
     if (code.trim()) {
+      setCodeSnapshot(code);  // freeze code before review starts
       startReview(code, language);
     }
   }, [code, language, startReview]);
@@ -44,7 +46,7 @@ function App() {
             <LanguageSelect value={language} onChange={setLanguage} disabled={isReviewing} />
             <ReviewButton onClick={handleReview} phase={phase} />
             {findings.length > 0 && (
-              <ExportButton findings={findings} summary={summary} language={language} />
+              <ExportButton findings={findings} summary={summary} language={language} codeSnapshot={codeSnapshot} />
             )}
           </div>
           <div className="flex-1 min-h-0">
@@ -65,6 +67,7 @@ function App() {
             toolFindingCount={toolStats?.findings ?? 0}
             toolErrorCount={toolStats?.errors ?? 0}
             agents={agents}
+            agentErrors={agentErrors}
           />
 
           {error && <ErrorBanner error={error} onDismiss={() => cancelReview()} />}
