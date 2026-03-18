@@ -756,8 +756,8 @@ MAX_TOKENS=2048
 RATE_LIMIT=10/minute
 BIOME_BINARY_PATH=./bin/biome
 TOOL_TIMEOUT_SECONDS=10
-AGENT_TIMEOUT_SECONDS=30
-PIPELINE_TIMEOUT_SECONDS=60
+AGENT_TIMEOUT_SECONDS=15
+PIPELINE_TIMEOUT_SECONDS=30
 ```
 
 ---
@@ -1108,7 +1108,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],  # Vite dev server
-    allow_methods=["POST", "GET"],
+    allow_methods=["POST", "GET", "OPTIONS"],
     allow_headers=["*"],
 )
 
