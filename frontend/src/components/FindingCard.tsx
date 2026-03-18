@@ -1,6 +1,5 @@
 import type { Finding } from "../types/review";
 import { SourceBadge } from "./SourceBadge";
-import { SuggestionBlock } from "./SuggestionBlock";
 
 const SEVERITY_ICONS: Record<string, string> = {
   critical: "🔴",
@@ -35,8 +34,6 @@ export function FindingCard({ finding, onLineClick }: FindingCardProps) {
       )}
 
       <p className="text-sm text-gray-600 mt-2">{finding.description}</p>
-
-      <SuggestionBlock suggestion={finding.suggestion} fixedCode={finding.fixed_code} />
     </div>
   );
 }
