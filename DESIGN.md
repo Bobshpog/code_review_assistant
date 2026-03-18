@@ -160,7 +160,7 @@ Every requirement extracted from the assignment spec, mapped to the design secti
 | ID | Requirement | Design Section | How It's Fulfilled |
 |----|------------|----------------|-------------------|
 | AI-1 | Syntax Analysis: Basic syntax checking and validation | [Tool Stack](#tool-stack), [ToolRunner](#toolrunner-guaranteed-execution) | **Layer 1:** tree-sitter parse runs first (~50ms), produces syntax errors with line ranges. No LLM needed — deterministic and instant |
-| AI-2 | Security Review: Identify potential security vulnerabilities | [Parallel Reviewers + Post-Processing](#parallel-reviewers--post-processing), [Tool Stack](#tool-stack) | **Layer 1:** semgrep (190-250 security rules per language), ruff S rules (Python). **Layer 2:** Security Agent (Claude) receives all tool findings as context, adds deeper analysis |
+| AI-2 | Security Review: Identify potential security vulnerabilities | [Parallel Reviewers + Post-Processing](#parallel-reviewers--post-processing), [Tool Stack](#tool-stack) | **Layer 1:** semgrep (`--config=auto` rules — strong for Python/TS, partial for Java), ruff S rules (Python). **Layer 2:** Security Agent (Claude) receives all tool findings as context, adds deeper analysis |
 | AI-3 | Performance Analysis: Suggest optimization opportunities | [Parallel Reviewers + Post-Processing](#parallel-reviewers--post-processing), [Tool Stack](#tool-stack) | **Layer 1:** lizard (cyclomatic complexity, function metrics), ruff PERF rules (Python). **Layer 2:** Performance Agent (Claude) receives metrics + tool findings, identifies algorithmic issues, N+1 patterns, resource waste |
 | AI-4 | Code Quality: Review style, maintainability, best practices | [Parallel Reviewers + Post-Processing](#parallel-reviewers--post-processing), [Tool Stack](#tool-stack) | **Layer 1:** ruff style rules (Python, 800+ rules incl. pyflakes + bandit), lizard (maintainability index). **Layer 2:** Quality Agent (Claude) reviews naming, architecture, readability |
 | AI-5 | Contextual Suggestions: Provide specific, actionable recommendations | [Parallel Reviewers + Post-Processing](#parallel-reviewers--post-processing) | Each `Finding` has a `suggestion` field (actionable recommendation) + optional `fixed_code` (corrected snippet). Deterministic post-processing deduplicates and ranks by priority. |
@@ -224,7 +224,7 @@ Every requirement extracted from the assignment spec, mapped to the design secti
 | ID | Metric | Design Section | How It's Demonstrated |
 |----|--------|----------------|----------------------|
 | SM-1 | Working full-stack application | [Architecture](#architecture), [Project Structure](#project-structure) | FastAPI backend + React frontend + asyncio parallel Claude calls, connected via SSE. `docker-compose.yml` for one-command startup |
-| SM-2 | Meaningful AI-powered code analysis | [Parallel Reviewers + Post-Processing](#parallel-reviewers--post-processing), [Tool Stack](#tool-stack) | Three-layer: 5 deterministic tools (guaranteed) + 3 parallel Haiku reviewers + deterministic post-processing + AI report aggregation. Multi-step: tools → parallel review → dedup/rank → AI-grouped report |
+| SM-2 | Meaningful AI-powered code analysis | [Parallel Reviewers + Post-Processing](#parallel-reviewers--post-processing), [Tool Stack](#tool-stack) | Three-layer: 4 deterministic tools (guaranteed) + 3 parallel Haiku reviewers + deterministic post-processing + AI report aggregation. Multi-step: tools → parallel review → dedup/rank → AI-grouped report |
 | SM-3 | Clean, professional user interface | [Frontend Architecture](#frontend-architecture), [UX timeline](#ux-timeline) | Split-pane layout, progressive streaming (findings appear from t=0.1s), CodeMirror 6 editor, Tailwind CSS |
 | SM-4 | Proper error handling and edge cases | [Type System](#type-system), [ToolRunner](#toolrunner-guaranteed-execution) | Pydantic validation on all inputs. `ToolRunner` isolates tool failures (`return_exceptions=True`). Rate limiting via `slowapi`. `ToolError` model captures and reports tool failures without crashing the pipeline |
 | SM-5 | Clear documentation and setup process | [Dependencies](#dependencies), [Project Structure](#project-structure) | README with architecture, setup, API docs. `docker-compose.yml`. `.env.example`. This design doc |
@@ -502,7 +502,7 @@ All tools are `pip install`-able or standalone binaries with no runtime dependen
 | Tool | PyPI / Install | Languages | Input Method | Purpose |
 |------|---------------|-----------|-------------|---------|
 | tree-sitter | `tree-sitter`, `tree-sitter-language-pack` | Py, TS, Java | String API | Syntax validation + comment stripping |
-| semgrep | `semgrep` | Py, TS, Java | Temp file | Security scanning (190-250 rules/lang) |
+| semgrep | `semgrep` | Py, TS, Java | Temp file | Security scanning (`--config=auto` — strong Python/TS coverage, partial Java) |
 | ruff | `ruff` | Python only | stdin pipe | Style + perf + bugs (800+ rules, includes pyflakes + bandit-equivalent rules) |
 | lizard | `lizard` | Py, TS, Java | String API | Complexity metrics (cyclomatic, function length, params) |
 
@@ -939,7 +939,7 @@ proc = await asyncio.create_subprocess_exec(
 )
 ```
 
-Uses `--config=auto` to leverage semgrep's full rule set. Resource limits (`--max-memory`, `--jobs`, `--timeout`) prevent runaway CPU/memory. Rules are pre-downloaded in the Dockerfile to avoid cold-start delays.
+Uses `--config=auto` to leverage semgrep's open-source rule set. Coverage varies by language — strong for Python and TypeScript security patterns, partial for Java (catches SQL injection and deserialization but lacks rules for `Runtime.exec()` command injection and resource leaks). Resource limits (`--max-memory`, `--jobs`, `--timeout`) prevent runaway CPU/memory. Rules are pre-downloaded in the Dockerfile to avoid cold-start delays.
 
 ---
 
@@ -2031,7 +2031,7 @@ Expected findings:
 
 | Category | Title | Source | Severity |
 |----------|-------|--------|----------|
-| Performance | Unclosed FileInputStream / BufferedReader — use try-with-resources | semgrep, AI | critical |
+| Performance | Unclosed FileInputStream / BufferedReader — use try-with-resources | AI | critical |
 | Style | Raw type List — use List\<String\> | AI | warning |
 | Logic | Overly broad throws Exception — catch IOException specifically | AI | warning |
 | Style | Missing Javadoc | AI | info |
@@ -2316,9 +2316,8 @@ Each tool has its own grammar/parser, which determines what language syntax it c
 |-----------|--------|-----------|
 | No persistence / review history | Users can't revisit past reviews | Stateless design keeps scope tight. Future: add SQLite or PostgreSQL |
 | No authentication | Anyone can submit reviews, no per-user rate limits | `slowapi` rate limits by IP. Future: add API key auth or OAuth |
-| Java has fewer deterministic tools (3 vs 4 for Python) | Java reviews lean more heavily on Claude | semgrep has 190+ Java rules at GA maturity. PMD could be added if JRE is acceptable |
+| Java/TypeScript have fewer deterministic tools (3 vs 4 for Python) | Reviews lean more heavily on Claude for non-Python | No ruff equivalent for Java/TS. Semgrep's open-source `--config=auto` rules have uneven Java coverage — strong for SQL injection and deserialization, but no rules for `Runtime.exec()` command injection or resource leaks. Claude compensates. PMD/SpotBugs (Java) or ESLint (TS) could be added as future improvements |
 | Single-file analysis only | Can't review cross-file dependencies | Assignment scope. Future: upload zip/repo, analyze file graph |
-| TypeScript has fewer deterministic tools (3 vs 4 for Python) | TS reviews lean more heavily on Claude | semgrep covers security; lizard covers complexity. Claude handles style and logic for TS |
 | No language auto-detection | User can select wrong language, causing bad analysis | tree-sitter syntax errors surface the mismatch. Future: try all 3 parsers, pick lowest error count |
 | Language version not selectable | User cannot specify e.g. "Python 3.8" vs "Python 3.12" — tools use their latest grammar | All tools handle 3.8+ syntax correctly. Newer syntax (3.12 `type`) parses fine on older code. Claude is version-aware and can tailor suggestions to context clues in the code |
 | Python 2 not supported | `print "x"`, `except Foo, e:` etc. will fail to parse | Python 2 is EOL since 2020. Out of scope |

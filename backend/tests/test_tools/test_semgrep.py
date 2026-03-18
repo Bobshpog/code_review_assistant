@@ -25,6 +25,39 @@ async def test_safe_python_no_security():
     security = [f for f in result.findings if f.category == Category.SECURITY]
     assert len(security) == 0
 
+JAVA_SQL_INJECTION = '''
+import java.sql.*;
+public class UserDAO {
+    public void getUser(String username) throws SQLException {
+        Connection conn = DriverManager.getConnection("jdbc:mysql://localhost/db");
+        Statement stmt = conn.createStatement();
+        String query = "SELECT * FROM users WHERE username = '" + username + "'";
+        ResultSet rs = stmt.executeQuery(query);
+    }
+}
+'''
+
+TS_INNERHTML_XSS = '''
+function render(input: string) {
+    document.getElementById("output")!.innerHTML = input;
+}
+'''
+
+
+@pytest.mark.asyncio
+async def test_java_sql_injection():
+    result = await tool.analyze(JAVA_SQL_INJECTION, Language.JAVA)
+    security = [f for f in result.findings if f.category == Category.SECURITY]
+    assert len(security) >= 1
+
+
+@pytest.mark.asyncio
+async def test_typescript_xss():
+    result = await tool.analyze(TS_INNERHTML_XSS, Language.TYPESCRIPT)
+    security = [f for f in result.findings if f.category == Category.SECURITY]
+    assert len(security) >= 1
+
+
 @pytest.mark.asyncio
 async def test_supports_all_languages():
     assert tool.supports(Language.PYTHON)

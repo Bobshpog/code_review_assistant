@@ -7,7 +7,10 @@ import asyncio
 import logging
 import sys
 
+logger = logging.getLogger(__name__)
+
 from .config import eval_config
+from .pipeline_client import set_target
 from .report import write_reports
 from .runner import EvalRunner
 
@@ -23,6 +26,11 @@ def main() -> None:
     parser.add_argument("--filter", dest="filter_pattern", help='Case filter, e.g. "security/*"')
     parser.add_argument("--language", help="Single language to test")
     parser.add_argument("--category", help="Single category to test")
+    parser.add_argument(
+        "--target",
+        default="direct",
+        help='"direct" (in-process) or HTTP URL like "http://localhost:8000"',
+    )
     parser.add_argument("--output-dir", default=eval_config.output_dir)
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args()
@@ -41,6 +49,10 @@ def main() -> None:
         logging.getLogger("app.agents.extraction").setLevel(logging.ERROR)
         logging.getLogger("app.agents.report_aggregator").setLevel(logging.ERROR)
         logging.getLogger("app.tools").setLevel(logging.ERROR)
+
+    if args.target != "direct":
+        set_target(args.target)
+        logger.info(f"Targeting HTTP server at {args.target}")
 
     runner = EvalRunner(mode=args.mode)
     report = asyncio.run(

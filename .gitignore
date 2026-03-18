@@ -28,5 +28,5 @@ frontend/dist/
 # Docker
 .docker/
 
-# Eval results
-backend/eval/results/
+# Eval partial results (incremental checkpoints)
+backend/eval/results/*.partial.jsonl

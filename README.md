@@ -40,6 +40,18 @@ User → POST /api/review → FastAPI Backend
 3. **Post-processing:** Deterministic dedup and severity-based ranking. No LLM needed.
 4. **Layer 3 (Report Aggregation):** A 4th Claude Haiku call groups semantically related findings into distinct issues with validated coverage — every original finding must appear in exactly one group.
 
+## Frontend
+
+Split-pane interface built with React 19, TypeScript, and CodeMirror 6:
+
+- **Code editor** with syntax highlighting for Python, TypeScript, and Java (CodeMirror 6 with language-specific extensions)
+- **Language selector** dropdown, disabled during review
+- **Review button** with phase-aware states — shows tool progress, then AI reviewer progress, with per-agent status indicators
+- **Tabbed results panel** — "All Findings" shows every individual finding grouped by category; "Report" shows the AI-aggregated executive summary with deduplicated issues
+- **Click-to-navigate** — clicking a finding scrolls the editor to the relevant line
+- **Markdown export** — generates a downloadable `code-review-report.md` with executive summary, severity breakdown, all findings with suggestions and fixed code
+- **Responsive layout** — stacks vertically on mobile, side-by-side on desktop
+
 ## Quick Start
 
 ### Option A: Docker (recommended)
@@ -136,7 +148,7 @@ Returns `{"status": "ok"}`.
 | Backend | Python 3.12, FastAPI, Pydantic v2 |
 | AI | Claude Haiku 4.5 via AWS Bedrock, accessed through litellm |
 | Static Analysis | tree-sitter, semgrep, ruff, lizard |
-| Frontend | React 19, TypeScript, Vite 8, CodeMirror 6, Tailwind CSS v4 |
+| Frontend | React 19, TypeScript, Vite 8, CodeMirror 6 (syntax highlighting), Tailwind CSS v4 |
 | Infrastructure | Docker, nginx (SSE proxy) |
 
 ## Design Decisions
@@ -149,7 +161,10 @@ Returns `{"status": "ok"}`.
 | litellm for LLM access | Abstracts Bedrock auth (bearer token). Supports model switching without code changes. |
 | AI report aggregation with validated coverage | Groups related findings into distinct issues. Validates that every original finding is covered — auto-adds any the AI missed. |
 | Deterministic post-processing | Dedup and ranking are mechanical — no LLM needed. |
-| Comment stripping (not classification) | Eliminates the prompt injection vector entirely. No BERT model, no false positives. |
+| Comment stripping (not classification) | Eliminates the prompt injection vector entirely. No BERT model, no false positives. Replaces comment bytes with spaces (not deletion) so line numbers stay valid between original and stripped code. |
+| Line-numbered code in LLM prompts | LLMs hallucinate line numbers when counting themselves. Pre-numbering the code eliminates this. Extraction layer validates references against actual line count and nullifies out-of-range values. |
+| Graceful degradation at every layer | `return_exceptions=True` isolates tool crashes. Reviewer timeouts don't block other reviewers. Report aggregation falls back to ungrouped findings. The pipeline always delivers results. |
+| Sonnet-judges-Haiku eval framework | A stronger model (Sonnet) judges Haiku's output to avoid self-evaluation blind spots. Mock mode uses keyword heuristics for fast CI without LLM costs. |
 | CodeMirror 6 (not Monaco) | 43% smaller bundle, mobile support, native line scrolling API. |
 | SSE via fetch (not EventSource) | EventSource only supports GET. We POST the code body. |
 | 4 tools (not 8) | ruff includes pyflakes + bandit rules. No redundancy, each tool has a distinct purpose. All `pip install`-able, no standalone binaries. |
@@ -158,8 +173,10 @@ Returns `{"status": "ok"}`.
 
 - **No persistence**: Reviews are stateless. No history or saved reviews.
 - **No authentication**: Rate limiting by IP only (10 req/min via slowapi).
-- **Java has fewer tools**: 3 deterministic tools vs 4 for Python. Claude compensates.
+- **Java/TypeScript have fewer tools**: 3 tools vs 4 for Python (no ruff). Semgrep's open-source rules also have uneven coverage — strong for SQL injection and deserialization, but no rules for `Runtime.exec()` command injection or resource leaks. Claude compensates for the gaps.
 - **Single-file only**: No multi-file or project analysis.
+- **Comments ignored**: Comment stripping eliminates prompt injection but also means the pipeline never reviews comment quality, documentation accuracy, or TODO/FIXME tracking.
+- **No library-specific guidance**: Reviews are language-generic. The pipeline has no awareness of framework or library best practices (e.g. React hook rules, SQLAlchemy session management, Spring Security configuration). It can only flag general language-level issues.
 - **Semgrep image size**: ~500MB in Docker due to rule database.
 
 ## Testing
@@ -180,6 +197,25 @@ cd frontend && npm run build
 
 An LLM-as-a-judge eval framework validates that the pipeline reliably detects bugs. 58 YAML test cases (172 runnable snippets across Python, TypeScript, and Java) cover security, performance, logic, style, and syntax categories. A stronger model (Sonnet) judges whether Haiku's review output correctly identifies each planted bug, scoring on detection, actionability, category accuracy, severity, and conciseness.
 
+### Latest Results (172 cases, live mode against Docker)
+
+| Metric | Score |
+|--------|-------|
+| Detection rate | **98%** (169/172) |
+| Category accuracy | 91% |
+| Actionability | 96% |
+| Severity accuracy | 70% |
+
+**By category:** Security 100%, Logic 98%, Style 97%, Performance 97%, Syntax 100%
+
+**By language:** Java 100%, TypeScript 98%, Python 96%
+
+3 remaining misses: a boundary error where the reviewer identified the right fix but wrong root cause, a memory leak via unremoved event listeners (subtle lifetime issue), and a long function where the reviewer flagged low-level style issues but missed the SRP violation.
+
+Full report: [`backend/eval/results/`](backend/eval/results/)
+
+### Running Evals
+
 ```bash
 # Framework self-tests (no LLM calls)
 cd backend && pytest eval/tests/ -v
@@ -189,6 +225,10 @@ cd backend && python -m eval --mode mock
 
 # Full live run — Sonnet judges Haiku's output
 cd backend && python -m eval --mode live
+
+# Against a running Docker container
+docker compose up -d backend
+cd backend && python -m eval --mode live --target http://localhost:8000
 ```
 
 See [`backend/eval/README.md`](backend/eval/README.md) for test case format, configuration, and report details.
@@ -204,6 +244,14 @@ Three sample inputs with expected outputs are in `backend/test_cases/`:
 | `java_resource_leak.java` | Java | Performance/Logic: unclosed stream, broad exception |
 
 Each `.expected.json` file specifies minimum expected finding categories.
+
+## Future Improvements
+
+- **Expand eval dataset**: Current 58 bug types / 172 cases provide good coverage but miss edge cases. Target 150+ bug types with difficulty tiers, multi-bug snippets, and false-positive cases (clean code that shouldn't trigger findings).
+- **Stronger reviewer models**: Upgrade from Haiku to Sonnet for reviewers, or use a mix (Sonnet for security, Haiku for style). The 3 remaining detection failures are reasoning gaps, not extraction failures — a more capable model would likely catch them.
+- **Extended thinking budget**: Add a thinking/reasoning budget to reviewer prompts so the model can reason through subtle bugs (e.g. lifetime issues, SRP violations) before committing to findings. Particularly impactful for the quality reviewer.
+- **More language-specific static analyzers**: Add ESLint for TypeScript, PMD/SpotBugs for Java, and mypy for Python. Semgrep's open-source Java rules have notable gaps (no `Runtime.exec()` command injection, no resource leak detection) — PMD/SpotBugs would fill these. ESLint would add TS-specific linting that ruff provides for Python.
+- **Skill-based reviewer agent**: A reviewer agent that dynamically loads library-specific guidance and patterns based on the imports/dependencies detected in the submitted code. For example, if the code imports `react`, load React hook rules and component patterns; if it uses `sqlalchemy`, load session management best practices. This turns the generic reviewer into a context-aware one without hardcoding library knowledge into prompts.
 
 ## Project Structure
 
@@ -231,7 +279,7 @@ code_review_assistant/
 ├── frontend/
 │   ├── src/
 │   │   ├── App.tsx              # Main layout (split pane, tabs)
-│   │   ├── components/          # 11 React components
+│   │   ├── components/          # 11 React components (editor, findings, report, export)
 │   │   ├── hooks/               # useStreamingReview SSE hook
 │   │   └── types/               # TypeScript interfaces
 │   ├── nginx.conf               # SSE proxy config
