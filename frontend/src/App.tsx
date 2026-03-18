@@ -7,13 +7,17 @@ import { ReviewStatus } from "./components/ReviewStatus";
 import { ErrorBanner } from "./components/ErrorBanner";
 import { ScoreBadge } from "./components/ScoreBadge";
 import { FindingsList } from "./components/FindingsList";
+import { ReportView } from "./components/ReportView";
 import { ExportButton } from "./components/ExportButton";
 import type { Language } from "./types/review";
+
+type Tab = "findings" | "report";
 
 function App() {
   const [code, setCode] = useState("");
   const [language, setLanguage] = useState<Language>("python");
-  const [codeSnapshot, setCodeSnapshot] = useState("");  // frozen at review time
+  const [codeSnapshot, setCodeSnapshot] = useState("");
+  const [activeTab, setActiveTab] = useState<Tab>("findings");
   const editorRef = useRef<CodeEditorHandle>(null);
 
   const { findings, agents, agentErrors, summary, toolStats, phase, error, startReview, cancelReview } =
@@ -21,7 +25,8 @@ function App() {
 
   const handleReview = useCallback(() => {
     if (code.trim()) {
-      setCodeSnapshot(code);  // freeze code before review starts
+      setCodeSnapshot(code);
+      setActiveTab("findings"); // start on findings tab to see progressive updates
       startReview(code, language);
     }
   }, [code, language, startReview]);
@@ -31,6 +36,7 @@ function App() {
   }, []);
 
   const isReviewing = phase === "tools" || phase === "agents";
+  const isComplete = phase === "done";
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -55,26 +61,74 @@ function App() {
         </div>
 
         {/* Right panel: Results */}
-        <div className="w-full md:w-1/2 p-4 overflow-y-auto">
-          {phase === "idle" && findings.length === 0 && (
-            <p className="text-gray-400 text-sm italic mt-8 text-center">
-              Paste code and click Review to get started
-            </p>
+        <div className="w-full md:w-1/2 flex flex-col">
+          {/* Pipeline status — always at top */}
+          <div className="p-4 pb-0">
+            {phase === "idle" && findings.length === 0 && (
+              <p className="text-gray-400 text-sm italic mt-8 text-center">
+                Paste code and click Review to get started
+              </p>
+            )}
+
+            <ReviewStatus
+              phase={phase}
+              toolFindingCount={toolStats?.findings ?? 0}
+              toolErrorCount={toolStats?.errors ?? 0}
+              agents={agents}
+              agentErrors={agentErrors}
+            />
+
+            {error && <ErrorBanner error={error} onDismiss={() => cancelReview()} />}
+
+            {summary && <ScoreBadge score={summary.score} summary={summary.summary} />}
+          </div>
+
+          {/* Tabs — only show when there are findings */}
+          {(findings.length > 0 || phase !== "idle") && (
+            <>
+              <div className="flex border-b border-gray-200 px-4">
+                <button
+                  onClick={() => setActiveTab("findings")}
+                  className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+                    activeTab === "findings"
+                      ? "border-blue-500 text-blue-600"
+                      : "border-transparent text-gray-500 hover:text-gray-700"
+                  }`}
+                >
+                  All Findings
+                  {findings.length > 0 && (
+                    <span className="ml-1.5 px-1.5 py-0.5 text-xs rounded-full bg-gray-100">
+                      {findings.length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  onClick={() => setActiveTab("report")}
+                  className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+                    activeTab === "report"
+                      ? "border-blue-500 text-blue-600"
+                      : "border-transparent text-gray-500 hover:text-gray-700"
+                  }`}
+                >
+                  Report
+                  {isComplete && <span className="ml-1.5 text-green-500 text-xs">✓</span>}
+                  {!isComplete && phase !== "idle" && (
+                    <span className="ml-1.5 text-gray-400 text-xs">pending</span>
+                  )}
+                </button>
+              </div>
+
+              {/* Tab content */}
+              <div className="flex-1 overflow-y-auto p-4">
+                {activeTab === "findings" && (
+                  <FindingsList findings={findings} onLineClick={handleLineClick} />
+                )}
+                {activeTab === "report" && (
+                  <ReportView findings={findings} onLineClick={handleLineClick} isComplete={isComplete} />
+                )}
+              </div>
+            </>
           )}
-
-          <ReviewStatus
-            phase={phase}
-            toolFindingCount={toolStats?.findings ?? 0}
-            toolErrorCount={toolStats?.errors ?? 0}
-            agents={agents}
-            agentErrors={agentErrors}
-          />
-
-          {error && <ErrorBanner error={error} onDismiss={() => cancelReview()} />}
-
-          {summary && <ScoreBadge score={summary.score} summary={summary.summary} />}
-
-          <FindingsList findings={findings} onLineClick={handleLineClick} />
         </div>
       </main>
     </div>
