@@ -14,57 +14,57 @@ The implementation is complete when all of the following are true. Derived from 
 
 ### Working application
 - [x] `docker compose up` starts both backend and frontend with no manual steps beyond setting `AWS_BEARER_TOKEN_BEDROCK`
-- [ ] `GET /api/health` returns 200
-- [ ] User can select Python, TypeScript, or Java from a dropdown
-- [ ] User can enter or paste code in a syntax-highlighted editor (CodeMirror 6)
-- [ ] User clicks "Review Code" and sees a loading/progress state
-- [ ] Categorized findings (security, performance, logic, style) stream in progressively
-- [ ] Each finding shows: severity, title, description, actionable suggestion
-- [ ] Each finding is expandable to show detailed explanation and optional corrected code snippet
-- [ ] UI is responsive (split pane on desktop, stacked on mobile)
+- [x] `GET /api/health` returns 200
+- [x] User can select Python, TypeScript, or Java from a dropdown
+- [x] User can enter or paste code in a syntax-highlighted editor (CodeMirror 6)
+- [x] User clicks "Review Code" and sees a loading/progress state
+- [x] Categorized findings (security, performance, logic, style) stream in progressively
+- [x] Each finding shows: severity, title, description, actionable suggestion
+- [x] Each finding is expandable to show detailed explanation and optional corrected code snippet
+- [x] UI is responsive (split pane on desktop, stacked on mobile)
 
 ### Multi-step AI analysis
-- [ ] Invalid syntax is detected by tree-sitter (submit `def foo(` → syntax error finding)
-- [ ] Security vulnerabilities are identified (submit PDF example → "SQL injection" finding)
-- [ ] Performance issues are identified (submit PDF example → "fetchone" suggestion)
-- [ ] Code quality issues are identified (submit PDF example → "type hints" finding)
-- [ ] Findings include specific, actionable suggestions (every `suggestion` field is non-empty)
+- [x] Invalid syntax is detected by tree-sitter (submit `def foo(` → syntax error finding)
+- [x] Security vulnerabilities are identified (submit PDF example → "SQL injection" finding)
+- [x] Performance issues are identified (submit PDF example → "fetchone" suggestion)
+- [x] Code quality issues are identified (submit PDF example → "type hints" finding)
+- [x] Findings include specific, actionable suggestions (every `suggestion` field is non-empty)
 
 ### Error handling
-- [ ] Invalid input returns 422 (missing code, invalid language, code too long)
-- [ ] Rate limiting returns 429 after threshold
-- [ ] If Claude is unavailable, tool findings are still delivered (graceful degradation)
-- [ ] If a tool crashes, other tools and LLM still run
+- [x] Invalid input returns 422 (missing code, invalid language, code too long)
+- [x] Rate limiting returns 429 after threshold
+- [x] If Claude is unavailable, tool findings are still delivered (graceful degradation)
+- [x] If a tool crashes, other tools and LLM still run
 
 ### Test cases
-- [ ] Python test case (SQL injection) produces expected security + style + performance findings
-- [ ] TypeScript test case (XSS + unused var) produces expected security + style findings
-- [ ] Java test case (resource leak) produces expected performance + logic findings
-- [ ] All 4 feedback categories appear across the 3 test cases
-- [ ] Each test case has a `.expected.json` file with minimum expected findings
+- [x] Python test case (SQL injection) produces expected security + style + performance findings
+- [x] TypeScript test case (XSS + unused var) produces expected security + style findings
+- [x] Java test case (resource leak) produces expected performance + logic findings
+- [x] All 4 feedback categories appear across the 3 test cases
+- [x] Each test case has a `.expected.json` file with minimum expected findings
 
 ### Deliverables
-- [ ] `README.md` contains: project overview, architecture diagram, setup instructions, API docs (`POST /api/review` with request/response schemas), design decisions, known limitations
-- [ ] `backend/requirements.txt` lists all Python dependencies
-- [ ] `frontend/package.json` lists all JS dependencies
-- [ ] `docker-compose.yml` provides one-command startup
-- [ ] Local dev setup works without Docker (`pip install` + `npm install` + `uvicorn`)
+- [x] `README.md` contains: project overview, architecture diagram, setup instructions, API docs (`POST /api/review` with request/response schemas), design decisions, known limitations
+- [x] `backend/requirements.txt` lists all Python dependencies
+- [x] `frontend/package.json` lists all JS dependencies
+- [x] `docker-compose.yml` provides one-command startup
+- [x] Local dev setup works without Docker (`pip install` + `npm install` + `uvicorn`)
 
 ### Frontend
-- [ ] React with TypeScript (no JS, strict mode)
-- [ ] CodeMirror 6 editor with syntax highlighting for Python, TypeScript, Java
-- [ ] Language selection dropdown (3 options)
-- [ ] "Review Code" button with loading states (disabled during review, re-enabled on complete/error)
-- [ ] Findings displayed grouped by category (security, performance, logic, style)
-- [ ] Each finding card shows: source badge, severity icon, title, line reference, description
-- [ ] Each finding has a collapsible suggestion block with detailed explanation
-- [ ] Responsive layout: side-by-side on desktop, stacked on mobile
-- [ ] Error state displayed when backend returns error (422, 429, 500, SSE error event)
-- [ ] Cancel support: starting a new review aborts the previous one
+- [x] React with TypeScript (no JS, strict mode)
+- [x] CodeMirror 6 editor with syntax highlighting for Python, TypeScript, Java
+- [x] Language selection dropdown (3 options)
+- [x] "Review Code" button with loading states (disabled during review, re-enabled on complete/error)
+- [x] Findings displayed grouped by category (security, performance, logic, style)
+- [x] Each finding card shows: source badge, severity icon, title, line reference, description
+- [x] Each finding has a collapsible suggestion block with detailed explanation
+- [x] Responsive layout: side-by-side on desktop, stacked on mobile
+- [x] Error state displayed when backend returns error (422, 429, 500, SSE error event)
+- [x] Cancel support: starting a new review aborts the previous one
 
 ### Bonus
-- [ ] Markdown export button generates a report from findings
-- [ ] CodeMirror provides syntax highlighting for all 3 languages
+- [x] Markdown export button generates a report from findings (with AI-grouped report structure)
+- [x] CodeMirror provides syntax highlighting for all 3 languages
 
 ### Quick start (copy-paste script)
 
@@ -222,8 +222,8 @@ Every requirement extracted from the assignment spec, mapped to the design secti
 | ID | Requirement | Status | Design Section |
 |----|------------|--------|----------------|
 | BN-1 | Multiple File Support: Analyze entire codebases | Not implemented | Out of scope for 3-day timeline |
-| BN-2 | Export Reports: Generate PDF or markdown reports | Implemented (markdown) | [Frontend Architecture](#frontend-architecture) → Component tree: `ExportButton` generates markdown report from findings + summary |
-| BN-3 | Syntax Highlighting: Enhanced code display | Implemented | [Frontend Architecture](#frontend-architecture) → Component tree: CodeMirror 6 with language-specific extensions (`lang-python`, `lang-javascript`, `lang-java`). `FixedCodeBlock` in findings also syntax-highlighted |
+| BN-2 | Export Reports: Generate PDF or markdown reports | Implemented (markdown) | [Frontend Architecture](#frontend-architecture) → Component tree: `ExportButton` generates markdown report with executive summary, category breakdown, source attribution, and fixed code snippets. Uses AI-grouped report when available, falls back to raw findings. |
+| BN-3 | Syntax Highlighting: Enhanced code display | Implemented | [Frontend Architecture](#frontend-architecture) → Component tree: CodeMirror 6 with language-specific extensions (`lang-python`, `lang-javascript`, `lang-java`). Fixed code snippets in findings rendered in `<pre>` blocks. |
 
 ### Success Metrics
 
@@ -2059,7 +2059,7 @@ Each test case is stored as a pair: `backend/test_cases/python_sql_injection.py`
 |----------|----------------------|-----------|
 | Two-layer architecture (tools guaranteed, LLM reasons) | Single LLM call with tools as context | Deterministic tools must always run. LLM adds nuance on top. Graceful degradation if Claude is down. |
 | No finding reconciliation | Auto-merge tool + LLM findings by ID | Simpler, more honest about provenance. User sees both perspectives. Deterministic post-processing handles dedup in priority ranking. |
-| Findings persist until manual re-review | Auto-clear on edit | User controls the review cycle. Stale/deleted badges provide edit awareness without losing context. |
+| Findings clear on re-review | Auto-clear on edit / stale tracking | User controls the review cycle. Simple clear-on-review is adequate. Finding validity tracking deprioritized to stretch goal. |
 | CodeMirror 6 position tracking | Manual line tracking | CM6's RangeSet maps through document changes automatically. No bookkeeping code. |
 | `asyncio.gather` for parallel reviewers | Strands Agents graph | 3 parallel calls is trivially achievable without a framework. Removes ~100MB dependency and all SDK uncertainty (multiple entry points, function nodes, stream event format). |
 | Claude Haiku 4.5 via litellm | Anthropic SDK direct, GPT-4o, Gemini | litellm abstracts Bedrock bearer token auth, supports model switching. Haiku is 5x cheaper, 3x faster than Sonnet — sufficient for structured JSON extraction. |
@@ -2341,7 +2341,7 @@ Each tool has its own grammar/parser, which determines what language syntax it c
 | Python 2 not supported | `print "x"`, `except Foo, e:` etc. will fail to parse | Python 2 is EOL since 2020. Out of scope |
 | Java 22+ preview features not supported | Unnamed variables, string templates may not parse | tree-sitter-java grammar updates lag ~6 months behind JDK releases |
 | Semgrep Docker image size (~500MB) | Large Docker image | Multi-stage build, or mount rules as a volume |
-| Semgrep cold start on first run | First invocation downloads rules (~10-30s) | Pre-download in Dockerfile: `RUN semgrep --config=auto --validate` |
+| Semgrep cold start on first run | First invocation downloads rules (~10-30s) | Pre-download in Dockerfile: `RUN semgrep --config=p/security --validate` |
 | No real-time collaboration | Single-user, single-session | Out of scope. Future: WebSocket-based shared sessions |
 
 ### Local Development (non-Docker)
@@ -2373,7 +2373,7 @@ Features designed but deprioritized for the 3-day implementation timeline. Each 
 | **Finding validity tracking** (stale/deleted states) | ~4 hours | CodeMirror StateField tracks finding positions through edits. Findings fade to "stale" when underlying code changes >30%, "deleted" when range removed. | Was in earlier design revision — add `editor/findingRanges.ts` StateField, `useFindingValidity` hook, `CharRange` model |
 | **Additional deterministic tools** (bandit, pyflakes, ast-grep) | ~3 hours | Deeper Python security (bandit), unused/undefined detection (pyflakes), cross-language structural patterns (ast-grep). Currently handled by ruff (includes pyflakes+bandit rules) and semgrep (structural patterns). | Add `bandit_tool.py`, `pyflakes_tool.py`, `astgrep_tool.py` to `tools/` |
 | **LLM-powered refactored code** | ~2 hours | Sonnet call that receives all findings + code, produces a complete corrected version with all fixes applied. On-demand ("Apply All Fixes" button) or always-on. | Add `synthesis.py` with `run_synthesis()`, `RefactoredCodeDiff` component, extra Sonnet call in orchestrator |
-| **Strands Agents graph** | ~2 hours | Replace `asyncio.gather` with Strands `GraphBuilder` for streaming events and framework-level timeouts. Current asyncio approach is simpler and sufficient. | Replace `ai_service.py` with `graph.py` using `strands-agents[anthropic]` |
+| **Strands Agents graph** | ~2 hours | Replace `asyncio.gather` with Strands `GraphBuilder` for streaming events and framework-level timeouts. Current asyncio approach is simpler and sufficient. | Replace `ai_service.py` with `graph.py` using `strands-agents` |
 
 ### Future Improvements
 
