@@ -13,7 +13,7 @@ A full-stack web application that performs intelligent, multi-step code review u
 The implementation is complete when all of the following are true. Derived from the PDF requirements.
 
 ### Working application
-- [ ] `docker compose up` starts both backend and frontend with no manual steps beyond setting `BEDROCK_API_KEY`
+- [x] `docker compose up` starts both backend and frontend with no manual steps beyond setting `AWS_BEARER_TOKEN_BEDROCK`
 - [ ] `GET /api/health` returns 200
 - [ ] User can select Python, TypeScript, or Java from a dropdown
 - [ ] User can enter or paste code in a syntax-highlighted editor (CodeMirror 6)
@@ -76,7 +76,7 @@ git clone <repo-url> && cd code_review_assistant
 
 # Configure API key
 cp backend/.env.example backend/.env
-# Edit backend/.env and set: BEDROCK_API_KEY=ABSK...your-bedrock-api-key-here
+# Edit backend/.env and set: AWS_BEARER_TOKEN_BEDROCK=your-bedrock-api-key-here
 
 # Start everything
 docker compose up --build
@@ -101,7 +101,7 @@ curl -L https://github.com/biomejs/biome/releases/latest/download/biome-darwin-a
 
 # Configure API key
 cp .env.example .env
-# Edit .env and set: BEDROCK_API_KEY=ABSK...your-bedrock-api-key-here
+# Edit .env and set: AWS_BEARER_TOKEN_BEDROCK=your-bedrock-api-key-here
 
 # Start backend
 uvicorn app.main:app --reload --port 8000
@@ -116,7 +116,7 @@ npm run dev
 **Required configuration (`.env`):**
 ```bash
 # The only required variable — everything else has defaults
-BEDROCK_API_KEY=your-bedrock-api-key-here
+AWS_BEARER_TOKEN_BEDROCK=your-bedrock-api-key-here
 ```
 
 **Verification:**
@@ -143,7 +143,7 @@ Every requirement extracted from the assignment spec, mapped to the design secti
 | ID | Requirement | Design Section | How It's Fulfilled |
 |----|------------|----------------|-------------------|
 | BR-1 | Framework: Python with FastAPI | [API Endpoint](#api-endpoint) | FastAPI app with `POST /api/review` endpoint, `StreamingResponse` for SSE |
-| BR-2 | AI Integration: OpenAI, Anthropic Claude, Gemini or similar | [Parallel Reviewers + Post-Processing](#parallel-reviewers--post-processing) | Anthropic Claude Haiku via AWS Bedrock (`AsyncAnthropicBedrock` from `anthropic` SDK). 3 parallel reviewers via `asyncio.gather`. Deterministic post-processing (no LLM). |
+| BR-2 | AI Integration: OpenAI, Anthropic Claude, Gemini or similar | [Parallel Reviewers + Post-Processing](#parallel-reviewers--post-processing) | Claude Haiku 4.5 via AWS Bedrock (accessed through `litellm`). 3 parallel reviewers + 1 report aggregator via `asyncio.gather`. Deterministic post-processing (no LLM). |
 | BR-3 | Code submission API endpoint | [API Endpoint](#api-endpoint) | `POST /api/review` accepts `ReviewRequest` (code + language), streams findings via SSE |
 | BR-4 | Multi-language code analysis (min: Python, TypeScript, Java) | [Tool Stack](#tool-stack) → Language coverage | 3 cross-language tools (tree-sitter, semgrep, lizard) + language-specific tools (ruff for Python, biome for TS). `Language` enum enforces the three supported languages |
 | BR-5 | Structured feedback generation | [Type System](#type-system) → Domain models | `Finding` Pydantic model with typed `category`, `severity`, `source`, `line_range`, `suggestion`, `fixed_code` fields. All SSE events are typed Pydantic models |
@@ -230,7 +230,7 @@ Every requirement extracted from the assignment spec, mapped to the design secti
 | ID | Metric | Design Section | How It's Demonstrated |
 |----|--------|----------------|----------------------|
 | SM-1 | Working full-stack application | [Architecture](#architecture), [Project Structure](#project-structure) | FastAPI backend + React frontend + asyncio parallel Claude calls, connected via SSE. `docker-compose.yml` for one-command startup |
-| SM-2 | Meaningful AI-powered code analysis | [Parallel Reviewers + Post-Processing](#parallel-reviewers--post-processing), [Tool Stack](#tool-stack) | Two-layer: 5 deterministic tools (guaranteed) + 3 parallel Haiku reviewers + deterministic post-processing. Multi-step: tools → parallel review → dedup/score/rank |
+| SM-2 | Meaningful AI-powered code analysis | [Parallel Reviewers + Post-Processing](#parallel-reviewers--post-processing), [Tool Stack](#tool-stack) | Three-layer: 5 deterministic tools (guaranteed) + 3 parallel Haiku reviewers + deterministic post-processing + AI report aggregation. Multi-step: tools → parallel review → dedup/rank → AI-grouped report |
 | SM-3 | Clean, professional user interface | [Frontend Architecture](#frontend-architecture), [UX timeline](#ux-timeline) | Split-pane layout, progressive streaming (findings appear from t=0.1s), CodeMirror 6 editor, Tailwind CSS |
 | SM-4 | Proper error handling and edge cases | [Type System](#type-system), [ToolRunner](#toolrunner-guaranteed-execution) | Pydantic validation on all inputs. `ToolRunner` isolates tool failures (`return_exceptions=True`). Rate limiting via `slowapi`. `ToolError` model captures and reports tool failures without crashing the pipeline |
 | SM-5 | Clear documentation and setup process | [Dependencies](#dependencies), [Project Structure](#project-structure) | README with architecture, setup, API docs. `docker-compose.yml`. `.env.example`. This design doc |
@@ -251,15 +251,21 @@ Pure Python async. Every applicable tool runs on every submission — no LLM gat
 
 Three LLM reviewer agents run in parallel via `asyncio.gather` (Security, Performance, Quality), each receiving all tool findings as context.
 
-All Claude calls use the `anthropic` SDK directly. No agent framework — `asyncio.gather` provides parallel execution, `asyncio.wait_for` provides timeouts.
+All Claude calls use `litellm` (abstracts Bedrock auth via bearer token). No agent framework — `asyncio.gather` provides parallel execution, `asyncio.wait_for` provides timeouts.
 
 **Duration:** ~1s (Haiku reviewers, parallel)
 
 ### Post-Processing (deterministic, no LLM)
 
-After all findings (tool + agent) are collected, deterministic post-processing computes dedup, scoring, and priority ranking. No LLM call needed — these are mechanical operations.
+After all findings (tool + agent) are collected, deterministic post-processing handles dedup and priority ranking. No LLM call needed — these are mechanical operations.
 
 **Duration:** <1ms
+
+### Report Aggregation (Layer 3, LLM)
+
+A 4th Claude Haiku call groups semantically related findings into distinct issues. Validates coverage — every original finding must appear in exactly one group. Falls back to ungrouped findings if AI fails.
+
+**Duration:** ~1s
 
 ### System Diagram
 
@@ -301,7 +307,13 @@ User submits code + language
                          ▼
 ┌───────────────────────────────────────────────────┐
 │  Post-Processing (deterministic, no LLM)          │
-│  Dedup (fuzzy match) → Score → Priority ranking   │
+│  Dedup (fuzzy match) → Priority ranking           │
+└─────────────────────┬─────────────────────────────┘
+                      │
+                      ▼
+┌───────────────────────────────────────────────────┐
+│  Report Aggregation (Claude Haiku)                │
+│  Group related findings → validated coverage      │
 └─────────────────────┬─────────────────────────────┘
                       │
                       ▼
@@ -312,9 +324,9 @@ User submits code + language
 
 ## Parallel Reviewers + Post-Processing
 
-All LLM calls use `AsyncAnthropicBedrock` (Anthropic SDK's Bedrock client) with Claude Haiku for cost/speed. No agent framework — `asyncio.gather` provides parallel execution, `asyncio.wait_for` provides timeouts.
+All LLM calls use `litellm` (abstracts Bedrock bearer token auth) with Claude Haiku 4.5 for cost/speed. No agent framework — `asyncio.gather` provides parallel execution, `asyncio.wait_for` provides timeouts.
 
-After reviewers complete, deterministic post-processing handles dedup, scoring, and priority ranking — no LLM call needed.
+After reviewers complete, deterministic post-processing handles dedup and priority ranking — no LLM call needed. Then a 4th Haiku call aggregates findings into a grouped report.
 
 ### Structured output
 
@@ -323,11 +335,11 @@ Each reviewer outputs a JSON array. System prompts include an explicit JSON sche
 ### LLM client (ai_service.py)
 
 ```python
-from anthropic import AnthropicBedrock, AsyncAnthropicBedrock
+import litellm
 from string import Template
 
-# Singleton — reused across all requests
-anthropic_client = AsyncAnthropicBedrock(api_key=config.bedrock_api_key.get_secret_value())
+# Suppress litellm's verbose logging
+litellm.suppress_debug_info = True
 
 # Use Template to avoid conflict with JSON curly braces in prompts
 SECURITY_SYSTEM = Template(SECURITY_PROMPT).safe_substitute(output_format=OUTPUT_FORMAT)
@@ -340,47 +352,56 @@ REVIEWER_CONFIGS: list[tuple[str, str]] = [
     ("quality", QUALITY_SYSTEM),
 ]
 
-REVIEWER_MODEL = "anthropic.claude-haiku-4-5-20251001-v1:0"  # Bedrock model ID
+REVIEWER_MODEL = "bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
 
 async def call_reviewer(
     system_prompt: str,
     user_message: str,
     timeout: float = 15.0,
 ) -> str:
-    """Single Haiku call with timeout. Returns raw response text."""
+    """Single Haiku call via litellm with timeout."""
     response = await asyncio.wait_for(
-        anthropic_client.messages.create(
+        litellm.acompletion(
             model=REVIEWER_MODEL,
-            max_tokens=2048,  # reviewers output 500-1500 tokens typically
-            system=[{
-                "type": "text",
-                "text": system_prompt,
-                "cache_control": {"type": "ephemeral"},  # prompt caching
-            }],
-            messages=[{"role": "user", "content": user_message}],
+            max_tokens=2048,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_message},
+            ],
         ),
         timeout=timeout,
     )
-    return response.content[0].text
+    return response.choices[0].message.content
+
+
+class ReviewerResult:
+    """Result from a single reviewer — either response text or error."""
+    def __init__(self, text: str = "[]", error: str | None = None):
+        self.text = text
+        self.error = error
 
 
 async def run_parallel_reviewers(
     user_message: str,
     timeout: float = 15.0,
-) -> dict[str, str]:
-    """Run 3 reviewer agents in parallel. Returns {name: raw_response}."""
+) -> dict[str, ReviewerResult]:
+    """Run 3 reviewer agents in parallel. Returns per-reviewer results with error info."""
     tasks = {
         name: asyncio.create_task(call_reviewer(prompt, user_message, timeout))
         for name, prompt in REVIEWER_CONFIGS
     }
 
-    results: dict[str, str] = {}
+    results: dict[str, ReviewerResult] = {}
     for name, task in tasks.items():
         try:
-            results[name] = await task
-        except (asyncio.TimeoutError, Exception) as e:
+            text = await task
+            results[name] = ReviewerResult(text=text)
+        except asyncio.TimeoutError:
+            logger.warning(f"Reviewer {name} timed out after {timeout}s")
+            results[name] = ReviewerResult(error=f"Timed out after {timeout}s")
+        except Exception as e:
             logger.warning(f"Reviewer {name} failed: {e}")
-            results[name] = "[]"  # empty findings on failure
+            results[name] = ReviewerResult(error=str(e))
     return results
 ```
 
@@ -428,8 +449,7 @@ def extract_findings(llm_response: str, code: str) -> list[Finding]:
 ```python
 from difflib import SequenceMatcher
 
-SEVERITY_WEIGHTS = {Severity.CRITICAL: 25, Severity.WARNING: 10, Severity.INFO: 3}
-CATEGORY_ORDER = {Category.SECURITY: 0, Category.LOGIC: 1, Category.PERFORMANCE: 2, Category.STYLE: 3}
+CATEGORY_ORDER = {Category.SECURITY: 0, Category.LOGIC: 1, Category.PERFORMANCE: 2, Category.STYLE: 3, Category.SYNTAX: 4}
 
 def dedup_findings(findings: list[Finding]) -> list[Finding]:
     """Remove near-duplicate findings (same line, similar title)."""
@@ -445,12 +465,6 @@ def dedup_findings(findings: list[Finding]) -> list[Finding]:
     return unique
 
 
-def score_code(findings: list[Finding]) -> int:
-    """Compute quality score 0-100 from findings."""
-    penalty = sum(SEVERITY_WEIGHTS[f.severity] for f in findings)
-    return max(0, 100 - penalty)
-
-
 def rank_findings(findings: list[Finding]) -> list[Finding]:
     """Sort findings by severity (critical first) then category priority."""
     return sorted(findings, key=lambda f: (
@@ -459,10 +473,10 @@ def rank_findings(findings: list[Finding]) -> list[Finding]:
     ))
 
 
-def build_summary(findings: list[Finding], score: int) -> str:
+def build_summary(findings: list[Finding]) -> str:
     """Generate a summary string from findings counts."""
     if not findings:
-        return f"No issues found. Score: {score}/100."
+        return "No issues found."
     by_severity = {s: 0 for s in Severity}
     for f in findings:
         by_severity[f.severity] += 1
@@ -473,20 +487,15 @@ def build_summary(findings: list[Finding], score: int) -> str:
         parts.append(f"{by_severity[Severity.WARNING]} warnings")
     if by_severity[Severity.INFO]:
         parts.append(f"{by_severity[Severity.INFO]} suggestions")
-    return f"Found {len(findings)} issues ({', '.join(parts)}). Score: {score}/100."
+    return f"Found {len(findings)} issues ({', '.join(parts)})."
 
 
 def post_process(all_findings: list[Finding]) -> ReviewSummary:
-    """Deterministic post-processing: dedup, score, rank, summarize."""
+    """Deterministic post-processing: dedup, rank, summarize."""
     unique = dedup_findings(all_findings)
     ranked = rank_findings(unique)
-    score = score_code(unique)
-    summary = build_summary(unique, score)
-    return ReviewSummary(
-        summary=summary,
-        score=score,
-        findings=ranked,
-    )
+    summary = build_summary(unique)
+    return ReviewSummary(summary=summary, findings=ranked)
 ```
 
 ---
@@ -554,6 +563,7 @@ class SSEEventType(StrEnum):
     AGENT_COMPLETE = "agent_complete"
     FINDING = "finding"
     SUMMARY = "summary"
+    REPORT = "report"
     ERROR = "error"
 ```
 
@@ -595,7 +605,6 @@ class ReviewRequest(BaseModel):
 class ReviewSummary(BaseModel):
     """Deterministic post-processing result. No LLM needed."""
     summary: str
-    score: int = Field(ge=0, le=100)
     findings: list[Finding]  # deduped, ranked by severity
 ```
 
@@ -656,11 +665,25 @@ class AgentCompleteEvent(BaseModel):
     type: Literal[SSEEventType.AGENT_COMPLETE] = SSEEventType.AGENT_COMPLETE
     agent: str
     finding_count: int = Field(ge=0)
+    error: str | None = None  # set when this reviewer failed
 
 class SummaryEvent(BaseModel):
     type: Literal[SSEEventType.SUMMARY] = SSEEventType.SUMMARY
     summary: str
-    score: int = Field(ge=0, le=100)
+
+class ReportIssue(BaseModel):
+    title: str
+    category: str
+    severity: str
+    line_start: int | None = None
+    suggestion: str
+    fixed_code: str | None = None
+    source_indices: list[int]  # references into the findings list
+
+class ReportEvent(BaseModel):
+    type: Literal[SSEEventType.REPORT] = SSEEventType.REPORT
+    issues: list[ReportIssue]
+    coverage: float  # % of original findings covered (should be 100%)
 
 class ErrorEvent(BaseModel):
     type: Literal[SSEEventType.ERROR] = SSEEventType.ERROR
@@ -694,13 +717,14 @@ Returned for:
 ### Config
 
 ```python
-from pydantic import SecretStr
+import os
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class AppConfig(BaseSettings):
-    bedrock_api_key: SecretStr
-    model_id: str = "anthropic.claude-haiku-4-5-20251001-v1:0"
-    max_tokens: int = Field(default=4096, ge=256, le=16384)
+    aws_bearer_token_bedrock: str = ""
+    aws_region_name: str = "us-east-1"
+    model_id: str = "bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+    max_tokens: int = Field(default=2048, ge=256, le=16384)
     max_code_length: int = Field(default=50_000, ge=100)
     rate_limit: str = "10/minute"
     biome_binary_path: str = "./bin/biome"
@@ -709,23 +733,31 @@ class AppConfig(BaseSettings):
     pipeline_timeout_seconds: int = Field(default=30, ge=1, le=300)
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+
+config = AppConfig()
+
+# Export to environment so litellm/boto3 can pick them up
+if config.aws_bearer_token_bedrock:
+    os.environ["AWS_BEARER_TOKEN_BEDROCK"] = config.aws_bearer_token_bedrock
+if config.aws_region_name:
+    os.environ["AWS_REGION_NAME"] = config.aws_region_name
 ```
 
 ### Environment variables (`.env.example`)
 
 ```bash
-# Required
-BEDROCK_API_KEY=ABSK...
+# Required — Bedrock API key (bearer token)
+AWS_BEARER_TOKEN_BEDROCK=your-bedrock-api-key-here
+AWS_REGION_NAME=us-east-1
 
 # Optional (defaults shown)
-MODEL_ID=anthropic.claude-haiku-4-5-20251001-v1:0
-MAX_TOKENS=4096
-MAX_CODE_LENGTH=50000
+MODEL_ID=bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+MAX_TOKENS=2048
 RATE_LIMIT=10/minute
 BIOME_BINARY_PATH=./bin/biome
 TOOL_TIMEOUT_SECONDS=10
-AGENT_TIMEOUT_SECONDS=15
-PIPELINE_TIMEOUT_SECONDS=30
+AGENT_TIMEOUT_SECONDS=30
+PIPELINE_TIMEOUT_SECONDS=60
 ```
 
 ---
@@ -951,9 +983,10 @@ Pipeline:
 
 1. **Layer 1:** ToolRunner (deterministic, parallel) → stream tool findings
 2. **Layer 2:** `asyncio.gather` (3 parallel Haiku calls) → stream agent findings
-3. **Post-processing:** Deterministic dedup, score, rank → stream summary
+3. **Post-processing:** Deterministic dedup, rank → stream summary
+4. **Report aggregation:** Claude Haiku groups related findings → stream report
 
-No LLM synthesis call. Dedup, scoring, and priority ranking are mechanical operations. If Layer 2 fails, Layer 1 findings are still delivered. Client disconnect is checked between layers (not during — Haiku calls are fast enough that mid-call cancellation is not worth the complexity).
+No LLM synthesis call for post-processing. Dedup and priority ranking are mechanical operations. If Layer 2 fails, Layer 1 findings are still delivered. Client disconnect is checked between layers.
 
 ```python
 import logging
@@ -964,7 +997,6 @@ async def run_review(
     request: Request,
     code: str,
     language: Language,
-    config: AppConfig,
 ) -> AsyncIterator[str]:
     """Yields SSE-formatted strings. Stops if client disconnects."""
 
@@ -1005,23 +1037,33 @@ async def run_review(
             user_message, timeout=config.agent_timeout_seconds
         )
 
-        for name, raw_response in reviewer_results.items():
-            agent_findings = extract_findings(raw_response, code)
+        for name, result in reviewer_results.items():
+            agent_findings = extract_findings(result.text, code)
             for finding in agent_findings:
                 yield sse(FindingEvent(finding=finding))
             all_findings.extend(agent_findings)
             yield sse(AgentCompleteEvent(
                 agent=name,
                 finding_count=len(agent_findings),
+                error=result.error,
             ))
 
     except Exception as e:
         logger.error(f"Reviewers failed: {e}", exc_info=True)
         yield sse(ErrorEvent(error="AI analysis failed", detail=str(e)))
 
-    # ── Post-processing: deterministic dedup, score, rank ─────────────
+    if await request.is_disconnected():
+        return
+
+    # ── Post-processing: deterministic dedup + summary ────────────────
     result = post_process(all_findings)
-    yield sse(SummaryEvent(summary=result.summary, score=result.score))
+    yield sse(SummaryEvent(summary=result.summary))
+
+    # ── Report aggregation: AI groups related findings ────────────────
+    yield sse(AgentStartEvent(agent="report"))
+    report = await aggregate_findings(all_findings, timeout=config.agent_timeout_seconds)
+    yield sse(report)
+    yield sse(AgentCompleteEvent(agent="report", finding_count=len(report.issues)))
 
 
 def sse(event: BaseModel) -> str:
@@ -1114,7 +1156,7 @@ async def review_code(request: Request, body: ReviewRequest):
 
 | Layer | Choice | Why |
 |-------|--------|-----|
-| Framework | React 19 + TypeScript (strict) + Vite 6 | Required by spec |
+| Framework | React 19 + TypeScript (strict) + Vite 8 | Required by spec |
 | Code editor | CodeMirror 6 | 43% smaller than Monaco, mobile support |
 | Styling | Tailwind CSS 4 | Fast, responsive, utility-first |
 | Testing | Vitest + React Testing Library | Vite-native |
@@ -1152,7 +1194,7 @@ type Severity = "critical" | "warning" | "info";
 type Category = "syntax" | "security" | "performance" | "logic" | "style";
 type Source = "tree-sitter" | "semgrep" | "lizard" | "ruff" | "biome" | "ai";
 type Phase = "idle" | "tools" | "agents" | "done" | "error";
-type AgentStatus = "pending" | "running" | "complete";
+type AgentStatus = "pending" | "running" | "complete" | "error";
 
 // ── Domain models ─────────────────────────────────────────────
 interface LineRange {
@@ -1173,7 +1215,17 @@ interface Finding {
 
 interface ReviewSummary {
   summary: string;
-  score: number;
+}
+
+// AI-aggregated report issue (grouped findings)
+interface ReportIssue {
+  title: string;
+  category: string;
+  severity: string;
+  line_start: number | null;
+  suggestion: string;
+  fixed_code: string | null;
+  source_indices: number[]; // indices into the findings array
 }
 
 // ── SSE events (discriminated union on `type`) ────────────────
@@ -1182,8 +1234,9 @@ type SSEEvent =
   | { type: "tools_complete"; finding_count: number; error_count: number }
   | { type: "finding"; finding: Finding }
   | { type: "agent_start"; agent: string }
-  | { type: "agent_complete"; agent: string; finding_count: number }
-  | { type: "summary"; summary: string; score: number }
+  | { type: "agent_complete"; agent: string; finding_count: number; error?: string }
+  | { type: "summary"; summary: string }
+  | { type: "report"; issues: ReportIssue[]; coverage: number }
   | { type: "error"; error: string; detail?: string };
 ```
 
@@ -1191,24 +1244,27 @@ type SSEEvent =
 
 ```
 App
-├── Header (app title + description)
+├── Header
+│   ├── LanguageSelect
+│   ├── ReviewButton
+│   └── ExportButton (conditional)
 ├── main (split layout)
 │   ├── LeftPanel (md:w-1/2, full width on mobile)
-│   │   ├── LanguageSelect
-│   │   ├── CodeEditor
-│   │   └── ReviewButton
+│   │   └── CodeEditor (with ref for scrollToLine)
 │   └── RightPanel (md:w-1/2, full width on mobile, scrollable)
-│       ├── ReviewStatus
-│       │   ├── ToolProgress
-│       │   └── AgentProgress
+│       ├── ReviewStatus (tool + agent progress)
 │       ├── ErrorBanner (conditional)
-│       ├── ScoreBadge (conditional)
-│       ├── FindingsList
-│       │   ├── CategoryGroup × 4
-│       │   │   └── FindingCard × N
-│       │   └── EmptyState (when no findings)
-│       └── ExportButton
-└── Footer
+│       ├── Tabs: "All Findings" | "Report"
+│       ├── Tab: All Findings
+│       │   └── FindingsList
+│       │       ├── CategoryGroup × N
+│       │       │   └── FindingCard × N
+│       │       │       └── SourceBadge
+│       │       └── EmptyState (when no findings)
+│       └── Tab: Report
+│           └── ReportView
+│               ├── Executive Summary (category breakdown, key issues)
+│               └── IssueCard × N (grouped by category, with source attribution)
 ```
 
 ### Component props and behavior
@@ -1312,17 +1368,6 @@ interface ErrorBannerProps {
 
 Red banner at top of RightPanel. Shows error message. Dismiss button returns to `idle`. Appears for both HTTP errors and SSE `error` events. Existing findings remain visible below the banner.
 
-#### `ScoreBadge`
-
-```typescript
-interface ScoreBadgeProps {
-  score: number;    // 0-100
-  summary: string;  // "Found 7 issues (1 critical, 3 warnings, 3 suggestions)"
-}
-```
-
-Color-coded circle: 0-39 red, 40-69 yellow, 70-100 green. Summary text below.
-
 #### `FindingsList`
 
 ```typescript
@@ -1384,56 +1429,14 @@ Layout:
 ```typescript
 interface ExportButtonProps {
   findings: Finding[];
+  report: ReportData | null;
   summary: ReviewSummary | null;
   language: Language;
-  code: string;
+  codeSnapshot: string;
 }
 ```
 
-Generates a markdown report and triggers a file download:
-
-```typescript
-function generateMarkdown(props: ExportButtonProps): string {
-  const lines: string[] = [
-    "# Code Review Report",
-    "",
-    `**Language:** ${props.language}`,
-    `**Score:** ${props.summary?.score ?? "N/A"}/100`,
-    `**Summary:** ${props.summary?.summary ?? "Review in progress"}`,
-    "",
-    "## Findings",
-    "",
-  ];
-
-  const byCategory = groupBy(props.findings, (f) => f.category);
-  for (const [category, findings] of Object.entries(byCategory)) {
-    lines.push(`### ${capitalize(category)}`, "");
-    for (const f of findings) {
-      const line = f.line_range ? ` (line ${f.line_range.start})` : "";
-      lines.push(`- **${f.severity.toUpperCase()}**: ${f.title}${line}`);
-      lines.push(`  ${f.description}`);
-      lines.push(`  *Suggestion:* ${f.suggestion}`);
-      if (f.fixed_code) {
-        lines.push("  ```", `  ${f.fixed_code}`, "  ```");
-      }
-      lines.push("");
-    }
-  }
-
-  return lines.join("\n");
-}
-
-// Download as .md file
-function downloadMarkdown(content: string) {
-  const blob = new Blob([content], { type: "text/markdown" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "code-review-report.md";
-  a.click();
-  URL.revokeObjectURL(url);
-}
-```
+Generates a markdown report and triggers a file download. Uses AI-grouped report structure when available (executive summary, category breakdown, source attribution), falls back to raw findings if report not available. Markdown is properly escaped.
 
 ### UI states
 
@@ -1442,7 +1445,7 @@ function downloadMarkdown(content: string) {
 | **idle** | Empty editor + language select + "Review Code" button | Empty state: "Paste code and click Review to get started" |
 | **tools** | Editor (editable) + disabled button ("Scanning...") | ToolProgress spinner. Findings stream in as cards. |
 | **agents** | Editor (editable) + disabled button ("Analyzing...") | ToolProgress ✓. AgentProgress with running indicators. More findings stream in. |
-| **done** | Editor (editable) + "Review Again" button | ScoreBadge + summary. All findings displayed grouped by category. ExportButton visible. |
+| **done** | Editor (editable) + "Review Again" button | Tabbed view: All Findings (grouped by category) + Report (AI-aggregated). ExportButton visible in header. |
 | **error** | Editor (editable) + "Retry" button | ErrorBanner with message. Any findings received before the error remain visible. |
 
 ### Phase state machine
@@ -1467,11 +1470,14 @@ function useStreamingReview() {
     security: "pending",
     performance: "pending",
     quality: "pending",
+    report: "pending",
   });
   const [summary, setSummary] = useState<ReviewSummary | null>(null);
+  const [report, setReport] = useState<ReportData | null>(null);
   const [toolStats, setToolStats] = useState<{ findings: number; errors: number } | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [agentErrors, setAgentErrors] = useState<Record<string, string>>({});
   const abortRef = useRef<AbortController | null>(null);
 
   const startReview = useCallback(async (code: string, language: Language) => {
@@ -1481,10 +1487,12 @@ function useStreamingReview() {
 
     setFindings([]);
     setSummary(null);
+    setReport(null);
     setToolStats(null);
     setError(null);
+    setAgentErrors({});
     setPhase("tools");
-    setAgents({ security: "pending", performance: "pending", quality: "pending" });
+    setAgents({ security: "pending", performance: "pending", quality: "pending", report: "pending" });
 
     try {
       const response = await fetch("/api/review", {
@@ -1494,66 +1502,36 @@ function useStreamingReview() {
         signal: controller.signal,
       });
 
-      if (!response.ok) {
-        const err = await response.json();
-        setError(err.error || `HTTP ${response.status}`);
-        setPhase("error");
-        return;
-      }
+      // ... SSE parsing (ReadableStream + manual line parsing) ...
 
-      if (!response.body) {
-        setError("Response body is empty");
-        setPhase("error");
-        return;
-      }
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-
-        for (const line of lines) {
-          if (!line.startsWith("data: ")) continue;
-          const data = line.slice(6);
-          if (!data) continue;
-
-          let event: SSEEvent;
-          try {
-            event = JSON.parse(data);
-          } catch {
-            console.warn("Malformed SSE event, skipping:", data);
-            continue;
+      switch (event.type) {
+        case "finding":
+          setFindings((prev) => [...prev, event.finding]);
+          break;
+        case "tools_complete":
+          setToolStats({ findings: event.finding_count, errors: event.error_count });
+          setPhase("agents");
+          break;
+        case "agent_start":
+          setAgents((prev) => ({ ...prev, [event.agent]: "running" }));
+          break;
+        case "agent_complete":
+          setAgents((prev) => ({ ...prev, [event.agent]: event.error ? "error" : "complete" }));
+          if (event.error) {
+            setAgentErrors((prev) => ({ ...prev, [event.agent]: event.error! }));
           }
-          switch (event.type) {
-            case "finding":
-              setFindings((prev) => [...prev, event.finding]);
-              break;
-            case "tools_complete":
-              setToolStats({ findings: event.finding_count, errors: event.error_count });
-              setPhase("agents");
-              break;
-            case "agent_start":
-              setAgents((prev) => ({ ...prev, [event.agent]: "running" }));
-              break;
-            case "agent_complete":
-              setAgents((prev) => ({ ...prev, [event.agent]: "complete" }));
-              break;
-            case "summary":
-              setSummary({ summary: event.summary, score: event.score });
-              setPhase("done");
-              break;
-            case "error":
-              setError(event.error);
-              setPhase("error");
-              break;
-          }
-        }
+          break;
+        case "summary":
+          setSummary({ summary: event.summary });
+          break;
+        case "report":
+          setReport({ issues: event.issues, coverage: event.coverage });
+          setPhase("done");
+          break;
+        case "error":
+          setError(event.error);
+          setPhase("error");
+          break;
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
@@ -1567,7 +1545,7 @@ function useStreamingReview() {
     setPhase("idle");
   }, []);
 
-  return { findings, agents, summary, toolStats, phase, error, startReview, cancelReview };
+  return { findings, agents, agentErrors, summary, report, toolStats, phase, error, startReview, cancelReview };
 }
 ```
 
@@ -1627,10 +1605,13 @@ t=1.5s    Security agent completes. More finding cards appear.
 t=1.8s    Quality agent completes.
           AgentProgress: Security ✓  Performance ✓  Quality ✓
 
-t=1.8s    Post-processing (instant): dedup, score, rank.
+t=1.8s    Post-processing (instant): dedup, rank.
           Findings reordered by priority (critical first).
-          Summary: "Found 7 issues (1 critical, 3 warnings, 3 suggestions). Score: 35/100."
-          ScoreBadge appears.
+          Summary: "Found 7 issues (1 critical, 3 warnings, 3 suggestions)."
+
+t=2.5s    Report aggregation (Haiku): groups related findings.
+          Report tab becomes available with executive summary.
+          Tabbed view: "All Findings" + "Report".
 
 --- User keeps editing ---
 
@@ -1812,19 +1793,19 @@ $output_format
 code_review_assistant/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py                    FastAPI app, CORS, lifespan
-│   │   ├── config.py                  AppConfig (pydantic-settings)
-│   │   ├── routers/
-│   │   │   └── review.py             POST /api/review (SSE stream)
+│   │   ├── main.py                    FastAPI app, CORS, rate limiting, endpoints
+│   │   ├── config.py                  AppConfig (pydantic-settings, Bedrock credentials)
+│   │   ├── orchestrator.py           run_review() — Guard → L1 → L2 → Post-process → Report → SSE
+│   │   ├── post_processing.py        dedup_findings(), rank_findings(), build_summary()
+│   │   ├── format.py                 number_lines(), format_findings(), build_user_message()
 │   │   ├── models/
 │   │   │   ├── enums.py              Language, Severity, Category, Source, SSEEventType
 │   │   │   ├── findings.py           Finding, LineRange, CodeMetrics
 │   │   │   ├── request.py            ReviewRequest
-│   │   │   ├── response.py           ReviewSummary, SummaryEvent
+│   │   │   ├── response.py           ReviewSummary
 │   │   │   ├── tools.py              ToolResult, ToolError, ToolRunResult
-│   │   │   └── events.py             FindingEvent, AgentStartEvent, SummaryEvent, etc.
+│   │   │   └── events.py             SSE events (Finding, Agent, Summary, Report, Error)
 │   │   ├── tools/
-│   │   │   ├── base.py               StaticAnalysisTool ABC
 │   │   │   ├── runner.py             ToolRunner (guaranteed parallel execution)
 │   │   │   ├── treesitter_tool.py
 │   │   │   ├── semgrep_tool.py
@@ -1833,17 +1814,15 @@ code_review_assistant/
 │   │   │   ├── biome_tool.py
 │   │   │   └── tempfile_util.py      Async temp file write/run/cleanup
 │   │   ├── agents/
-│   │   │   ├── ai_service.py         AsyncAnthropicBedrock client, run_parallel_reviewers()
+│   │   │   ├── ai_service.py         litellm client, run_parallel_reviewers()
 │   │   │   ├── extraction.py         extract_findings()
+│   │   │   ├── report_aggregator.py  aggregate_findings() — AI grouping with validated coverage
 │   │   │   └── prompts/
 │   │   │       ├── security.py
 │   │   │       ├── performance.py
 │   │   │       └── quality.py
-│   │   ├── guards/
-│   │   │   └── comment_stripper.py   tree-sitter comment stripping for LLM input
-│   │   ├── post_processing.py        dedup_findings(), score_code(), rank_findings(), build_summary()
-│   │   ├── orchestrator.py           run_review() — Guard → L1 → L2 → Post-process → SSE
-│   │   └── format.py                 format_findings(), number_lines(), build_user_message()
+│   │   └── guards/
+│   │       └── comment_stripper.py   tree-sitter comment stripping for LLM input
 │   ├── tests/
 │   │   ├── test_tools/
 │   │   │   ├── test_treesitter.py
@@ -1851,63 +1830,57 @@ code_review_assistant/
 │   │   │   ├── test_lizard.py
 │   │   │   ├── test_ruff.py
 │   │   │   ├── test_biome.py
-│   │   │   ├── test_runner.py        ToolRunner integration + edge cases
-│   │   │   └── test_tempfile_util.py  Concurrent temp file safety
+│   │   │   └── test_runner.py        ToolRunner integration + edge cases
 │   │   ├── test_agents/
 │   │   │   ├── test_ai_service.py    Parallel reviewers: execution, timeout, failure
 │   │   │   └── test_extraction.py    JSON parsing, code-fence fallback, hallucinated lines
 │   │   ├── test_guards/
 │   │   │   └── test_comment_stripper.py  Strip comments for Py/TS/Java, preserve line numbers
-│   │   ├── test_post_processing.py   Dedup, scoring, ranking, summary
+│   │   ├── test_post_processing.py   Dedup, ranking, summary
 │   │   ├── test_orchestrator.py      Full pipeline + SSE ordering + error paths
-│   │   ├── test_review_endpoint.py   API validation + rate limiting + CORS
 │   │   ├── test_smoke_python.py      PDF example — SQL injection expected output
 │   │   ├── test_smoke_typescript.py  XSS + unused variable expected output
 │   │   ├── test_smoke_java.py        Resource leak expected output
 │   │   ├── test_sse_event_ordering.py  Event order contract
 │   │   ├── test_all_categories.py    All 4 categories appear across 3 test cases
+│   │   ├── test_error_resilience.py  Tool/LLM failure isolation
+│   │   ├── test_models.py            Pydantic model validation
+│   │   ├── test_format.py            Utility function tests
 │   │   ├── test_health.py            GET /api/health
-│   │   └── conftest.py               Shared fixtures, mock Anthropic client
+│   │   └── conftest.py               Shared fixtures, mock litellm
+│   ├── test_cases/                   3 sample inputs with expected outputs
+│   │   ├── python_sql_injection.py / .expected.json
+│   │   ├── typescript_xss.ts / .expected.json
+│   │   └── java_resource_leak.java / .expected.json
 │   ├── requirements.txt
 │   ├── Dockerfile
 │   └── .env.example
 ├── frontend/
 │   ├── src/
-│   │   ├── App.tsx
+│   │   ├── App.tsx                   Main layout (split pane, tabbed results)
 │   │   ├── components/
-│   │   │   ├── CodeEditor.tsx
+│   │   │   ├── CodeEditor.tsx        CodeMirror 6 with scrollToLine ref
 │   │   │   ├── LanguageSelect.tsx
 │   │   │   ├── ReviewButton.tsx
-│   │   │   ├── ReviewStatus.tsx
-│   │   │   ├── ToolProgress.tsx
-│   │   │   ├── AgentProgress.tsx
+│   │   │   ├── ReviewStatus.tsx      Tool + agent progress indicators
 │   │   │   ├── FindingsList.tsx
 │   │   │   ├── CategoryGroup.tsx
 │   │   │   ├── FindingCard.tsx
 │   │   │   ├── SourceBadge.tsx
-│   │   │   ├── SuggestionBlock.tsx
 │   │   │   ├── ErrorBanner.tsx
-│   │   │   ├── ScoreBadge.tsx
-│   │   │   └── ExportButton.tsx
+│   │   │   ├── ReportView.tsx        AI-aggregated report with executive summary
+│   │   │   └── ExportButton.tsx      Markdown export (report-aware)
 │   │   ├── hooks/
-│   │   │   └── useStreamingReview.ts  SSE consumer, progressive state
-│   │   ├── types/
-│   │   │   └── review.ts             TypeScript interfaces mirroring backend models
-│   │   └── api/
-│   │       └── client.ts             Fetch + ReadableStream for POST SSE
+│   │   │   └── useStreamingReview.ts  SSE consumer, progressive state + report
+│   │   └── types/
+│   │       └── review.ts             TypeScript interfaces mirroring backend models
 │   ├── package.json
 │   ├── vite.config.ts
 │   ├── tsconfig.json
-│   ├── tailwind.config.js
-│   └── nginx.conf              Prod: proxy /api → backend:8000
-├── test_cases/
-│   ├── python_sql_injection.py
-│   ├── python_sql_injection.expected.json
-│   ├── typescript_xss.ts
-│   ├── typescript_xss.expected.json
-│   ├── java_resource_leak.java
-│   └── java_resource_leak.expected.json
+│   ├── nginx.conf                    Prod: proxy /api → backend:8000 (SSE-safe)
+│   └── Dockerfile
 ├── docker-compose.yml
+├── DESIGN.md                         Full architecture design document
 └── README.md
 ```
 
@@ -1949,14 +1922,14 @@ Every PDF requirement has at least one test that fails if the feature is missing
 | Test | What it validates | Requirement |
 |------|------------------|-------------|
 | `test_all_tools_fail` | Mock all tools to raise → Layer 2 still runs, produces LLM-only findings, no 500 | BR-7 |
-| `test_claude_unavailable` | Mock Anthropic to return 500 → Layer 1 findings still delivered, `ErrorEvent` emitted, no crash | BR-7 |
+| `test_claude_unavailable` | Mock LLM to return 500 → Layer 1 findings still delivered, `ErrorEvent` emitted, no crash | BR-7 |
 | `test_null_bytes_in_code` | Submit code with `\x00` → sanitized or rejected, no crash | BR-7 |
 
 #### SSE contract (UJ-4, FR-4)
 
 | Test | What it validates | Requirement |
 |------|------------------|-------------|
-| `test_sse_event_ordering` | Events arrive in order: `tools_start` → N × `finding` → `tools_complete` → N × `agent_start` → N × (`finding` + `agent_complete`) → `summary` | UJ-4, FR-4 |
+| `test_sse_event_ordering` | Events arrive in order: `tools_start` → N × `finding` → `tools_complete` → N × `agent_start` → N × (`finding` + `agent_complete`) → `summary` → `report` | UJ-4, FR-4 |
 
 ### Backend unit tests (pytest)
 
@@ -1982,7 +1955,7 @@ Every PDF requirement has at least one test that fails if the feature is missing
 | Null bytes in code | `code: "hello\x00world"` | Sanitized or rejected before tool execution |
 | Language mismatch | Python code submitted as `typescript` | tree-sitter reports syntax errors. No crash |
 | All tools fail | Every tool times out or crashes | Layer 2 still runs with empty context. User sees LLM-only findings |
-| Anthropic API down | Claude returns 500/timeout | Layer 1 findings still delivered. `ErrorEvent` emitted. No crash |
+| LLM API down | Claude returns 500/timeout | Layer 1 findings still delivered. `ErrorEvent` emitted. No crash |
 | Code with zero functions | Only top-level statements | lizard returns empty results. No crash |
 | Concurrent reviews | Two requests hit same endpoint | Each uses unique temp files. No interference |
 | Biome binary missing | `FileNotFoundError` | `ToolError` for biome, other tools continue |
@@ -2007,7 +1980,7 @@ Every PDF requirement has at least one test that fails if the feature is missing
 | useStreamingReview — double-click | New review aborts previous cleanly | — |
 | LanguageSelect | Dropdown renders 3 options (Python, TypeScript, Java), selection updates state | FR-3 |
 | ReviewButton — states | Disabled during review, enabled when idle/done/error | FR-4 |
-| ScoreBadge | Renders score 0-100 from summary event | — |
+| ReportView | AI-aggregated report with executive summary and grouped issues | — |
 | Integration | Full submit → tool findings appear → agent findings appear → summary | FR-4, FR-5 |
 
 ### Integration / smoke tests
@@ -2017,7 +1990,7 @@ Every PDF requirement has at least one test that fails if the feature is missing
 | `test_smoke_python.py` | **The exact PDF example**: submit SQL injection snippet → findings contain "SQL injection" (security), "type hints" (style), "fetchone" (performance). Every finding has non-empty `suggestion`. | EX-1, AI-2–5, FC-1–4 |
 | `test_smoke_typescript.py` | Submit XSS snippet → findings contain innerHTML security finding + unused variable | DL-5 |
 | `test_smoke_java.py` | Submit resource leak snippet → findings contain unclosed stream finding | DL-5 |
-| `test_sse_event_ordering.py` | Parse full SSE stream: `tools_start` → findings → `tools_complete` → agent events → `summary`. No events out of order. | UJ-4, FR-4 |
+| `test_sse_event_ordering.py` | Parse full SSE stream: `tools_start` → findings → `tools_complete` → agent events → `summary` → `report`. No events out of order. | UJ-4, FR-4 |
 | `test_health.py` | `GET /api/health` returns 200 | DL-4 |
 | `test_all_categories_present.py` | Across all 3 smoke tests: security, performance, logic, and style categories each appear at least once | FC-1–4 |
 
@@ -2076,7 +2049,7 @@ Expected findings:
 | Logic | Overly broad throws Exception — catch IOException specifically | AI | warning |
 | Style | Missing Javadoc | AI | info |
 
-Each test case is stored as a pair: `test_cases/python_sql_injection.py` + `test_cases/python_sql_injection.expected.json`. The `.expected.json` contains minimum expected findings (category + title substring match) that the smoke tests validate against.
+Each test case is stored as a pair: `backend/test_cases/python_sql_injection.py` + `backend/test_cases/python_sql_injection.expected.json`. The `.expected.json` contains minimum expected findings (category + title substring match) that the smoke tests validate against.
 
 ---
 
@@ -2089,7 +2062,7 @@ Each test case is stored as a pair: `test_cases/python_sql_injection.py` + `test
 | Findings persist until manual re-review | Auto-clear on edit | User controls the review cycle. Stale/deleted badges provide edit awareness without losing context. |
 | CodeMirror 6 position tracking | Manual line tracking | CM6's RangeSet maps through document changes automatically. No bookkeeping code. |
 | `asyncio.gather` for parallel reviewers | Strands Agents graph | 3 parallel calls is trivially achievable without a framework. Removes ~100MB dependency and all SDK uncertainty (multiple entry points, function nodes, stream event format). |
-| Claude Sonnet 4.6 | GPT-4o, Gemini | Best structured output quality. Listed in assignment's allowed LLMs. |
+| Claude Haiku 4.5 via litellm | Anthropic SDK direct, GPT-4o, Gemini | litellm abstracts Bedrock bearer token auth, supports model switching. Haiku is 5x cheaper, 3x faster than Sonnet — sufficient for structured JSON extraction. |
 | pip-only + standalone binaries | JRE (PMD), Node.js (ESLint) | Zero runtime dependencies beyond Python. Simpler deployment, smaller Docker image. |
 | Biome for TS/JS | ESLint | Standalone Rust binary, no Node.js. 459 rules, stdin support, JSON output. |
 | No database | SQLite for history | Assignment doesn't require persistence. Stateless simplifies deployment. |
@@ -2111,7 +2084,7 @@ Each test case is stored as a pair: `test_cases/python_sql_injection.py` + `test
 | Output Critic: Claude Haiku (separate model) | Same model as reviewer / no critic | Critic must be completely disconnected from review agents — different model, different prompt, no shared context. If an agent is compromised by injection, the critic is unaffected. Haiku adds ~200ms and ~$0.001. |
 | Critic fail-open (pass on error) | Fail-closed (block on error) | Critic is a safety enhancement, not a gate. Haiku downtime shouldn't block the entire review pipeline. Failures are logged for monitoring. |
 | Strip comments instead of screening | Classify then allow/reject | Removal is simpler and more reliable than detection. No false positives, no model to maintain, no threshold tuning. tree-sitter handles all 3 languages. LLM loses comment context but tools still review full code. |
-| Sanitize on critic FAIL, don't reject | Reject entire review | User waited for results. Rejecting is bad UX. Strip problematic content, keep score and findings. |
+| Sanitize on critic FAIL, don't reject | Reject entire review | User waited for results. Rejecting is bad UX. Strip problematic content, keep findings. |
 
 ---
 
@@ -2128,7 +2101,8 @@ pydantic-settings>=2.7
 slowapi>=0.1.9
 
 # AI
-anthropic>=0.52
+litellm>=1.60
+boto3>=1.35
 
 # Static analysis tools
 tree-sitter>=0.25
@@ -2140,7 +2114,8 @@ ruff>=0.11
 # Testing
 pytest>=8.0
 pytest-asyncio>=0.24
-httpx>=0.27          # FastAPI test client
+httpx>=0.27
+pytest-cov>=6.0
 ```
 
 ### Frontend — package.json (key deps)
@@ -2148,8 +2123,9 @@ httpx>=0.27          # FastAPI test client
 ```json
 {
   "dependencies": {
-    "react": "^19",
-    "react-dom": "^19",
+    "react": "^19.2",
+    "react-dom": "^19.2",
+    "codemirror": "^6",
     "@codemirror/state": "^6",
     "@codemirror/view": "^6",
     "@codemirror/lang-python": "^6",
@@ -2157,10 +2133,11 @@ httpx>=0.27          # FastAPI test client
     "@codemirror/lang-java": "^6"
   },
   "devDependencies": {
-    "typescript": "^5.7",
-    "vite": "^6",
-    "vitest": "^3",
+    "typescript": "~5.9",
+    "vite": "^8",
+    "vitest": "^4",
     "@testing-library/react": "^16",
+    "@testing-library/jest-dom": "^6",
     "tailwindcss": "^4",
     "@tailwindcss/vite": "^4"
   }
@@ -2377,7 +2354,7 @@ pip install -r requirements.txt
 # Install biome binary (macOS example)
 curl -L https://github.com/biomejs/biome/releases/latest/download/biome-darwin-arm64 \
   -o ./bin/biome && chmod +x ./bin/biome
-cp .env.example .env  # edit with your Anthropic API key
+cp .env.example .env  # edit with your Bedrock API key
 uvicorn app.main:app --reload --port 8000
 
 # Frontend (separate terminal)

@@ -24,16 +24,21 @@ User → POST /api/review → FastAPI Backend
                     └─────────┬─────────┘
                               │ + AI findings
                     ┌─────────┴─────────┐
-                    │  Post-Processing   │  (deterministic: dedup, score, rank)
+                    │  Post-Processing   │  (deterministic: dedup, rank)
+                    └─────────┬─────────┘
+                              │
+                    ┌─────────┴─────────┐
+                    │  Report Aggregator │  (Claude Haiku: group related findings)
                     └─────────┬─────────┘
                               │
                          SSE Stream → React Frontend
 ```
 
-**Two-layer design:**
+**Three-layer design:**
 1. **Layer 1 (Deterministic):** 5 static analysis tools run in parallel (~0.5s). Every applicable tool runs on every submission — guaranteed, no LLM gatekeeping.
-2. **Layer 2 (AI):** 3 Claude Haiku reviewers (security, performance, quality) run in parallel (~1s). Each receives tool findings as context and adds deeper, contextual analysis.
-3. **Post-processing:** Deterministic dedup, scoring (0-100), and priority ranking. No LLM needed.
+2. **Layer 2 (AI Reviewers):** 3 Claude Haiku reviewers (security, performance, quality) run in parallel (~1s). Each receives tool findings as context and adds deeper, contextual analysis.
+3. **Post-processing:** Deterministic dedup and severity-based ranking. No LLM needed.
+4. **Layer 3 (Report Aggregation):** A 4th Claude Haiku call groups semantically related findings into distinct issues with validated coverage — every original finding must appear in exactly one group.
 
 ## Quick Start
 
@@ -44,7 +49,7 @@ git clone <repo-url> && cd code_review_assistant
 
 # Configure API key
 cp backend/.env.example backend/.env
-# Edit backend/.env and set: BEDROCK_API_KEY=your-key-here
+# Edit backend/.env and set: AWS_BEARER_TOKEN_BEDROCK=your-key-here
 
 # Start everything
 docker compose up --build
@@ -70,7 +75,7 @@ curl -L https://github.com/biomejs/biome/releases/latest/download/biome-darwin-a
 
 # Configure API key
 cp .env.example .env
-# Edit .env and set: BEDROCK_API_KEY=your-key-here
+# Edit .env and set: AWS_BEARER_TOKEN_BEDROCK=your-key-here
 
 # Start backend
 uvicorn app.main:app --reload --port 8000
@@ -120,9 +125,10 @@ Submit code for review. Returns an SSE (Server-Sent Events) stream.
 | `tools_start` | — | Pipeline begins |
 | `finding` | `finding: {category, severity, source, title, description, line_range, suggestion, fixed_code}` | Each finding (tool or AI) |
 | `tools_complete` | `finding_count`, `error_count` | All tools finished |
-| `agent_start` | `agent: "security" \| "performance" \| "quality"` | AI reviewer starts |
-| `agent_complete` | `agent`, `finding_count` | AI reviewer finished |
-| `summary` | `summary`, `score` (0-100) | Review complete |
+| `agent_start` | `agent: "security" \| "performance" \| "quality" \| "report"` | AI reviewer or report aggregator starts |
+| `agent_complete` | `agent`, `finding_count`, `error?` | AI reviewer finished (includes error string if that reviewer failed) |
+| `summary` | `summary` | Deterministic summary of deduped findings |
+| `report` | `issues: [{title, category, severity, line_start, suggestion, fixed_code, source_indices}]`, `coverage` | AI-aggregated report grouping related findings |
 | `error` | `error`, `detail?` | Error occurred (findings still delivered) |
 
 ### `GET /api/health`
@@ -134,9 +140,9 @@ Returns `{"status": "ok"}`.
 | Layer | Technology |
 |-------|-----------|
 | Backend | Python 3.12, FastAPI, Pydantic v2 |
-| AI | Anthropic Claude Haiku via AWS Bedrock |
+| AI | Claude Haiku 4.5 via AWS Bedrock, accessed through litellm |
 | Static Analysis | tree-sitter, semgrep, ruff, lizard, biome |
-| Frontend | React 19, TypeScript, Vite, CodeMirror 6, Tailwind CSS |
+| Frontend | React 19, TypeScript, Vite 8, CodeMirror 6, Tailwind CSS v4 |
 | Infrastructure | Docker, nginx (SSE proxy) |
 
 ## Design Decisions
@@ -145,8 +151,10 @@ Returns `{"status": "ok"}`.
 |----------|-----|
 | Two-layer architecture | Deterministic tools always run (guaranteed findings). LLM adds nuance on top. Graceful degradation if Claude is down. |
 | `asyncio.gather` for parallelism | 3 Claude calls is trivially parallelized without a framework. Simpler than Strands/LangGraph. |
-| Claude Haiku (not Sonnet) for reviewers | Structured JSON extraction is a focused task. Haiku is 5x cheaper, 3x faster. Sufficient quality. |
-| Deterministic post-processing | Dedup, scoring, ranking are mechanical — no LLM needed. Eliminates the most expensive call. |
+| Claude Haiku 4.5 (not Sonnet) for reviewers | Structured JSON extraction is a focused task. Haiku is 5x cheaper, 3x faster. Sufficient quality. |
+| litellm for LLM access | Abstracts Bedrock auth (bearer token). Supports model switching without code changes. |
+| AI report aggregation with validated coverage | Groups related findings into distinct issues. Validates that every original finding is covered — auto-adds any the AI missed. |
+| Deterministic post-processing | Dedup and ranking are mechanical — no LLM needed. |
 | Comment stripping (not classification) | Eliminates the prompt injection vector entirely. No BERT model, no false positives, <1ms. |
 | CodeMirror 6 (not Monaco) | 43% smaller bundle, mobile support, native line scrolling API. |
 | SSE via fetch (not EventSource) | EventSource only supports GET. We POST the code body. |
@@ -164,15 +172,28 @@ Returns `{"status": "ok"}`.
 ## Testing
 
 ```bash
-# All backend tests
-cd backend && python -m pytest -v --timeout=60
+# All backend tests (activate venv first)
+cd backend && source .venv/bin/activate
+python -m pytest -v --timeout=60
 
 # Coverage
-cd backend && python -m pytest --cov=app --cov-report=term-missing
+python -m pytest --cov=app --cov-report=term-missing
 
-# Frontend build check
+# Frontend lint + build check
 cd frontend && npm run build
 ```
+
+## Test Cases
+
+Three sample inputs with expected outputs are in `backend/test_cases/`:
+
+| File | Language | Key Expected Findings |
+|------|----------|----------------------|
+| `python_sql_injection.py` | Python | Security: SQL injection, Style/Perf findings from ruff or AI |
+| `typescript_xss.ts` | TypeScript | Security: innerHTML XSS, possible unused variable |
+| `java_resource_leak.java` | Java | Performance/Logic: unclosed stream, broad exception |
+
+Each `.expected.json` file specifies minimum expected finding categories.
 
 ## Project Structure
 
@@ -180,27 +201,27 @@ cd frontend && npm run build
 code_review_assistant/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app, CORS, endpoints
-│   │   ├── config.py            # AppConfig (pydantic-settings)
-│   │   ├── orchestrator.py      # Pipeline: tools → LLM → post-processing → SSE
-│   │   ├── post_processing.py   # Deterministic dedup, score, rank
+│   │   ├── main.py              # FastAPI app, CORS, rate limiting, endpoints
+│   │   ├── config.py            # AppConfig (pydantic-settings, Bedrock credentials)
+│   │   ├── orchestrator.py      # Pipeline: tools → LLM → post-processing → report → SSE
+│   │   ├── post_processing.py   # Deterministic dedup, rank, summary
 │   │   ├── format.py            # number_lines, format_findings, build_user_message
-│   │   ├── models/              # Pydantic models (Finding, events, request/response)
-│   │   ├── tools/               # 5 tool wrappers + ToolRunner
-│   │   ├── agents/              # AI service + extraction + prompts
-│   │   └── guards/              # Comment stripping
-│   ├── tests/                   # pytest suite
+│   │   ├── models/              # Pydantic models (Finding, SSE events, request/response)
+│   │   ├── tools/               # 5 tool wrappers (tree-sitter, semgrep, ruff, lizard, biome) + ToolRunner
+│   │   ├── agents/              # AI service (litellm), extraction, prompts, report aggregator
+│   │   └── guards/              # Comment stripping (tree-sitter based)
+│   ├── tests/                   # pytest suite (unit + integration)
+│   ├── test_cases/              # 3 sample inputs with expected outputs
 │   ├── requirements.txt
 │   └── Dockerfile
 ├── frontend/
 │   ├── src/
-│   │   ├── App.tsx              # Main layout
-│   │   ├── components/          # 13 React components
+│   │   ├── App.tsx              # Main layout (split pane, tabs)
+│   │   ├── components/          # 11 React components
 │   │   ├── hooks/               # useStreamingReview SSE hook
 │   │   └── types/               # TypeScript interfaces
 │   ├── nginx.conf               # SSE proxy config
 │   └── Dockerfile
-├── test_cases/                  # 3 sample inputs with expected outputs
 ├── docker-compose.yml
 ├── DESIGN.md                    # Full architecture design document
 └── README.md
