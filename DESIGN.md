@@ -939,18 +939,18 @@ Semgrep and other subprocess tools need resource limits to prevent runaway CPU/m
 
 ```python
 # In semgrep_tool.py
-SEMGREP_ARGS = [
-    "semgrep", "scan",
-    "--json",
-    "--config=p/security",  # targeted ruleset, not --config=auto (too slow)
+proc = await asyncio.create_subprocess_exec(
+    "semgrep", "scan", "--json", "--config=auto",
     "--max-memory", "512",  # MB, prevents OOM
     "--jobs", "1",          # single-threaded, reduces memory at cost of speed
     "--timeout", "5",       # per-rule timeout in seconds
-    str(path),
-]
+    "--quiet", str(path),
+    stdout=asyncio.subprocess.PIPE,
+    stderr=asyncio.subprocess.PIPE,
+)
 ```
 
-**Why `--config=p/security` instead of `--config=auto`:** `auto` loads thousands of rules across all categories and takes 45+ seconds of CPU even on small files. `p/security` loads only security-focused rules (~200), completing in 1-3 seconds. For style rules, semgrep is supplemented by ruff and biome which are faster.
+Uses `--config=auto` to leverage semgrep's full rule set. Resource limits (`--max-memory`, `--jobs`, `--timeout`) prevent runaway CPU/memory. Rules are pre-downloaded in the Dockerfile to avoid cold-start delays.
 
 ---
 
@@ -2078,7 +2078,7 @@ Each test case is stored as a pair: `backend/test_cases/python_sql_injection.py`
 | Line-numbered code in prompts | Raw code (LLM counts lines) | LLMs hallucinate line numbers when counting themselves. Pre-numbered code gives exact references. Validated in extraction layer. |
 | Prompt injection defense (XML delimiters + safety block) | Raw code in user message | OWASP LLM01:2025 — 73% of production AI deployments vulnerable. Code is untrusted input. |
 | `request.is_disconnected()` check in generator | Let generator run to completion | FastAPI doesn't cancel generators on disconnect. Without this, closed tabs still burn Claude tokens. |
-| Semgrep `--config=p/security` instead of `--config=auto` | `--config=auto` (all rules) | `auto` loads thousands of rules, takes 45+ seconds CPU. `p/security` loads ~200 rules, completes in 1-3s. Style coverage comes from ruff/biome instead. |
+| Semgrep `--config=auto` with resource limits | No resource limits | `--max-memory 512`, `--jobs 1`, `--timeout 5` prevent runaway CPU/memory. Rules pre-downloaded in Dockerfile to avoid cold start. |
 | nginx `proxy_buffering off` | Default nginx config | Default nginx buffers SSE responses, breaking progressive UX. Must be explicitly disabled. |
 | Input Guard: comment stripping via tree-sitter | BERT classifier (Prompt Guard 2) / regex heuristics | Eliminates the injection vector entirely instead of trying to detect it. No ML model (saves 350MB RAM), no `transformers`/`torch` dependency, no false positives, zero classification latency. tree-sitter already in the stack. |
 | Output Critic: Claude Haiku (separate model) | Same model as reviewer / no critic | Critic must be completely disconnected from review agents — different model, different prompt, no shared context. If an agent is compromised by injection, the critic is unaffected. Haiku adds ~200ms and ~$0.001. |
@@ -2167,8 +2167,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Pre-download semgrep rules to avoid cold-start on first request
-# Must match runtime config (p/security, not auto)
-RUN semgrep --config=p/security --validate || true
+# Must match runtime config (--config=auto in semgrep_tool.py)
+RUN semgrep --config=auto --validate
 
 COPY . .
 
@@ -2277,7 +2277,7 @@ Common failure modes in AI code review systems, identified from production postm
 
 | Concern | Evidence | Design mitigation | Location |
 |---------|----------|-------------------|----------|
-| **Semgrep CPU/memory explosion** | Production reports of 100% CPU for 45+ seconds with `--config=auto`. OOM kills on large files. Rule validation is single-threaded and I/O-bound. | Use `--config=p/security` (targeted ~200 rules, 1-3s) instead of `--config=auto` (thousands of rules, 45s+). Add `--max-memory 512`, `--jobs 1`, `--timeout 5`. Pre-download rules in Dockerfile. Style analysis handled by ruff/biome instead. | [Tool-specific configuration](#tool-specific-configuration) |
+| **Semgrep CPU/memory explosion** | Production reports of 100% CPU for 45+ seconds without resource limits. OOM kills on large files. | `--max-memory 512`, `--jobs 1`, `--timeout 5` prevent runaway resource usage. Rules pre-downloaded in Dockerfile to avoid cold start. | [Tool-specific configuration](#tool-specific-configuration) |
 | **Tool crashes shouldn't kill the pipeline** | Any tool can fail: binary missing, timeout, OOM, bad input. | `ToolRunner` wraps each tool with `asyncio.wait_for()` and `return_exceptions=True`. Failures produce `ToolError` entries — other tools and Layer 2 continue. Each failure type (timeout, FileNotFoundError, generic) has specific error messages. | [ToolRunner](#toolrunner-guaranteed-execution) |
 | **Concurrent reviews sharing temp files** | Two simultaneous reviews could write to the same temp file. | `tempfile.NamedTemporaryFile` with unique names per call. `asynccontextmanager` ensures cleanup. | [Temp file security](#temp-file-security) |
 
@@ -2341,7 +2341,7 @@ Each tool has its own grammar/parser, which determines what language syntax it c
 | Python 2 not supported | `print "x"`, `except Foo, e:` etc. will fail to parse | Python 2 is EOL since 2020. Out of scope |
 | Java 22+ preview features not supported | Unnamed variables, string templates may not parse | tree-sitter-java grammar updates lag ~6 months behind JDK releases |
 | Semgrep Docker image size (~500MB) | Large Docker image | Multi-stage build, or mount rules as a volume |
-| Semgrep cold start on first run | First invocation downloads rules (~10-30s) | Pre-download in Dockerfile: `RUN semgrep --config=p/security --validate` |
+| Semgrep cold start on first run | First invocation downloads rules (~10-30s) | Pre-download in Dockerfile: `RUN semgrep --config=auto --validate` |
 | No real-time collaboration | Single-user, single-session | Out of scope. Future: WebSocket-based shared sessions |
 
 ### Local Development (non-Docker)

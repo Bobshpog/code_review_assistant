@@ -348,7 +348,7 @@ docker compose down
        assert len(security) == 0
    ```
 2. Run → FAIL
-3. Implement: temp file, `semgrep scan --json --config=p/security --max-memory 512 --jobs 1 --timeout 5`, parse JSON, map to Finding
+3. Implement: temp file, `semgrep scan --json --config=auto --max-memory 512 --jobs 1 --timeout 5`, parse JSON, map to Finding
 4. Run → PASS
 5. Coverage: 80%+
 6. Commit: `feat: semgrep security scanning tool`

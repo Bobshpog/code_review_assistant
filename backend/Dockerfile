@@ -16,7 +16,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Pre-download semgrep rules to avoid cold-start on first request
-RUN semgrep --config=p/security --validate || true
+# Must match runtime config (--config=auto in semgrep_tool.py)
+RUN semgrep --config=auto --validate
 
 COPY . .
 
