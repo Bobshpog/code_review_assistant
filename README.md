@@ -35,8 +35,8 @@ User → POST /api/review → FastAPI Backend
 ```
 
 **Three-layer design:**
-1. **Layer 1 (Deterministic):** 4 static analysis tools run in parallel (~0.5s). Every applicable tool runs on every submission — guaranteed, no LLM gatekeeping.
-2. **Layer 2 (AI Reviewers):** 3 Claude Haiku reviewers (security, performance, quality) run in parallel (~1s). Each receives tool findings as context and adds deeper, contextual analysis.
+1. **Layer 1 (Deterministic):** 4 static analysis tools run in parallel. Every applicable tool runs on every submission — guaranteed, no LLM gatekeeping.
+2. **Layer 2 (AI Reviewers):** 3 Claude Haiku reviewers (security, performance, quality) run in parallel. Each receives tool findings as context and adds deeper, contextual analysis.
 3. **Post-processing:** Deterministic dedup and severity-based ranking. No LLM needed.
 4. **Layer 3 (Report Aggregation):** A 4th Claude Haiku call groups semantically related findings into distinct issues with validated coverage — every original finding must appear in exactly one group.
 
@@ -149,7 +149,7 @@ Returns `{"status": "ok"}`.
 | litellm for LLM access | Abstracts Bedrock auth (bearer token). Supports model switching without code changes. |
 | AI report aggregation with validated coverage | Groups related findings into distinct issues. Validates that every original finding is covered — auto-adds any the AI missed. |
 | Deterministic post-processing | Dedup and ranking are mechanical — no LLM needed. |
-| Comment stripping (not classification) | Eliminates the prompt injection vector entirely. No BERT model, no false positives, <1ms. |
+| Comment stripping (not classification) | Eliminates the prompt injection vector entirely. No BERT model, no false positives. |
 | CodeMirror 6 (not Monaco) | 43% smaller bundle, mobile support, native line scrolling API. |
 | SSE via fetch (not EventSource) | EventSource only supports GET. We POST the code body. |
 | 4 tools (not 8) | ruff includes pyflakes + bandit rules. No redundancy, each tool has a distinct purpose. All `pip install`-able, no standalone binaries. |
@@ -175,6 +175,23 @@ python -m pytest --cov=app --cov-report=term-missing
 # Frontend lint + build check
 cd frontend && npm run build
 ```
+
+## Evaluation
+
+An LLM-as-a-judge eval framework validates that the pipeline reliably detects bugs. 58 YAML test cases (172 runnable snippets across Python, TypeScript, and Java) cover security, performance, logic, style, and syntax categories. A stronger model (Sonnet) judges whether Haiku's review output correctly identifies each planted bug, scoring on detection, actionability, category accuracy, severity, and conciseness.
+
+```bash
+# Framework self-tests (no LLM calls)
+cd backend && pytest eval/tests/ -v
+
+# Mock mode — keyword heuristics, fast CI validation
+cd backend && python -m eval --mode mock
+
+# Full live run — Sonnet judges Haiku's output
+cd backend && python -m eval --mode live
+```
+
+See [`backend/eval/README.md`](backend/eval/README.md) for test case format, configuration, and report details.
 
 ## Test Cases
 
@@ -204,6 +221,10 @@ code_review_assistant/
 │   │   ├── agents/              # AI service (litellm), extraction, prompts, report aggregator
 │   │   └── guards/              # Comment stripping (tree-sitter based)
 │   ├── tests/                   # pytest suite (unit + integration)
+│   ├── eval/                    # LLM-as-a-judge evaluation framework
+│   │   ├── cases/               # 58 YAML test cases (172 snippets)
+│   │   ├── tests/               # Framework self-tests
+│   │   └── README.md            # Full eval documentation
 │   ├── test_cases/              # 3 sample inputs with expected outputs
 │   ├── requirements.txt
 │   └── Dockerfile
