@@ -9,6 +9,7 @@ class AppConfig(BaseSettings):
     model_id: str = "bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
     max_tokens: int = Field(default=2048, ge=256, le=16384)
     max_code_length: int = Field(default=50_000, ge=100)
+    cors_origins: list[str] = ["http://localhost:5173"]
     rate_limit: str = "10/minute"
     tool_timeout_seconds: int = Field(default=10, ge=1, le=60)
     agent_timeout_seconds: int = Field(default=15, ge=1, le=120)

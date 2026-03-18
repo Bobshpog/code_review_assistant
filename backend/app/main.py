@@ -23,9 +23,9 @@ app = FastAPI(title="AI Code Review Assistant", version="1.0.0", lifespan=lifesp
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=config.cors_origins,
     allow_methods=["POST", "GET", "OPTIONS"],
-    allow_headers=["*"],
+    allow_headers=["Content-Type"],
 )
 
 limiter = Limiter(key_func=get_remote_address)

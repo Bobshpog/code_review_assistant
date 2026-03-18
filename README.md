@@ -179,6 +179,41 @@ Returns `{"status": "ok"}`.
 - **No library-specific guidance**: Reviews are language-generic. The pipeline has no awareness of framework or library best practices (e.g. React hook rules, SQLAlchemy session management, Spring Security configuration). It can only flag general language-level issues.
 - **Semgrep image size**: ~500MB in Docker due to rule database.
 
+## Security
+
+### Mitigations in Place
+
+| Threat | Mitigation |
+|--------|-----------|
+| **Prompt injection via comments** | Tree-sitter comment stripping removes all comment nodes before LLM receives code. Replaces bytes with spaces to preserve line offsets. Falls back to original code if stripping fails. |
+| **Prompt injection via code** | System prompts include safety instructions to ignore embedded directives. An inherent LLM limitation — string literals and variable names can contain instructions that survive comment stripping. |
+| **Tool process crashes** | `ToolRunner` uses `asyncio.gather(return_exceptions=True)` — each tool is isolated. A crash in semgrep doesn't affect tree-sitter or lizard. |
+| **LLM reviewer failures** | Each reviewer runs independently. Timeouts and exceptions are caught per-reviewer; surviving reviewers still produce findings. |
+| **Report aggregation failure** | Falls back to ungrouped findings (1:1 mapping). The pipeline always delivers results. |
+| **LLM output validation** | `extract_findings()` validates line numbers against actual code length. Hallucinated references are nullified. Malformed JSON is caught and dropped per-finding. |
+| **Input validation** | Pydantic enforces code length (1–50,000 chars), language enum, and field constraints. Invalid requests return 422. |
+| **Rate limiting** | `slowapi` enforces 10 requests/minute per IP on `/api/review`. |
+| **CORS** | Restricted to configured origins (default: `http://localhost:5173`). Configurable via `CORS_ORIGINS` env var. Only `Content-Type` header allowed. |
+| **XSS via LLM output** | Frontend renders all finding text as plain text (React escapes by default). No `dangerouslySetInnerHTML`. |
+| **Security headers** | nginx sets `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy`. |
+| **Error information disclosure** | Error events sent to clients use generic messages. Full details are logged server-side only. |
+| **Subprocess injection** | All tools use `create_subprocess_exec` (not `shell=True`). Temp files use `tempfile.NamedTemporaryFile` with random names. |
+| **Secret management** | API keys loaded from `.env` (gitignored). Only `.env.example` with placeholders is tracked. |
+
+### Deployment Hardening Checklist
+
+These items are not needed for local development but should be addressed before production deployment:
+
+- [ ] **HTTPS termination** — Add TLS via a reverse proxy (Cloudflare, ALB, or nginx with certs). The current setup uses HTTP only.
+- [ ] **Trusted proxy configuration** — Rate limiting uses client IP from request headers. Behind a load balancer, configure `slowapi` to trust only your proxy's IP range to prevent `X-Forwarded-For` spoofing.
+- [ ] **Concurrent request limiting** — Rate limiting caps requests/minute but not concurrent requests. Add a semaphore or API gateway throttle (e.g., max 5 concurrent reviews) to prevent LLM slot exhaustion.
+- [ ] **CORS origins** — Set `CORS_ORIGINS` to your production domain. The default `http://localhost:5173` is for development only.
+- [ ] **HSTS header** — Add `Strict-Transport-Security` to nginx once HTTPS is enabled.
+- [ ] **Container user** — Dockerfiles run as root. Add a non-root `USER` directive for production.
+- [ ] **Secret rotation** — Rotate the Bedrock API key periodically. Consider using IAM roles or AWS Secrets Manager instead of bearer tokens.
+- [ ] **Request body size limit** — Add `client_max_body_size 100k;` to nginx to reject oversized payloads at the proxy layer.
+- [ ] **Monitoring / audit logging** — Add structured logging of review requests (timestamp, IP, language, code hash) for abuse detection. No code content should be logged.
+
 ## Testing
 
 ```bash

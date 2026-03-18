@@ -59,7 +59,11 @@ async def run_review(
 
     # Layer 2: 3 parallel Haiku reviewers
     try:
-        stripped_code = strip_comments(code, language)
+        try:
+            stripped_code = strip_comments(code, language)
+        except Exception as e:
+            logger.warning(f"Comment stripping failed, using original code: {e}")
+            stripped_code = code
         numbered_code = number_lines(stripped_code)
         user_message = build_user_message(
             language=language.value,
@@ -87,7 +91,7 @@ async def run_review(
 
     except Exception as e:
         logger.error(f"Reviewers failed: {e}", exc_info=True)
-        yield sse(ErrorEvent(error="AI analysis failed", detail=str(e)))
+        yield sse(ErrorEvent(error="AI analysis failed"))
 
     if await request.is_disconnected():
         return
