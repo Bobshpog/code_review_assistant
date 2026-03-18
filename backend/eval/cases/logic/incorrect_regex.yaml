@@ -1,0 +1,48 @@
+id: logic/incorrect_regex
+category: logic
+description: "Regex with greedy quantifier or missing anchors causing incorrect matches"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      import re
+
+      def extract_tag_content(html):
+          pattern = r"<div>(.*)</div>"
+          match = re.search(pattern, html)
+          if match:
+              return match.group(1)
+          return None
+    bug_line_start: 4
+  typescript:
+    code: |
+      function isValidEmail(email: string): boolean {
+          const pattern = /[a-zA-Z0-9]+@[a-zA-Z0-9]+\.[a-zA-Z]+/;
+          return pattern.test(email);
+      }
+    bug_line_start: 2
+  java:
+    code: |
+      public boolean isValidIpAddress(String ip) {
+          String pattern = "\\d+\\.\\d+\\.\\d+\\.\\d+";
+          return ip.matches(pattern);
+      }
+    bug_line_start: 2
+
+expected:
+  python:
+    must_detect: [incorrect_regex]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [greedy, non-greedy, ".*?", regex, quantifier, dot-star]
+  typescript:
+    must_detect: [incorrect_regex]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [anchor, "^", "$", regex, partial match, validation]
+  java:
+    must_detect: [incorrect_regex]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [regex, "\\d+", range, anchor, validation, "\\d{1,3}"]

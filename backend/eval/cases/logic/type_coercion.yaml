@@ -1,0 +1,50 @@
+id: logic/type_coercion
+category: logic
+description: "Implicit type coercion leading to unexpected string concatenation or comparison"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      def calculate_total(price, tax_rate, quantity):
+          subtotal = price * quantity
+          tax = subtotal * tax_rate
+          total = str(subtotal) + tax
+          return total
+    bug_line_start: 4
+  typescript:
+    code: |
+      function addToCart(cart: { total: string }, itemPrice: number): void {
+          cart.total += itemPrice;
+      }
+
+      const cart = { total: "0" };
+      addToCart(cart, 29);
+      addToCart(cart, 15);
+      // cart.total is "02915" not 44
+    bug_line_start: 2
+  java:
+    code: |
+      public String formatTotal(int price, int taxCents) {
+          String total = "Total: $" + price + taxCents;
+          return total;
+      }
+      // formatTotal(10, 50) returns "Total: $1050" not "Total: $10.50"
+    bug_line_start: 2
+
+expected:
+  python:
+    must_detect: [type_coercion]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [type, concatenation, str, int, TypeError, coercion]
+  typescript:
+    must_detect: [type_coercion]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [string concatenation, type coercion, implicit conversion, number, parseInt]
+  java:
+    must_detect: [type_coercion]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [string concatenation, operator precedence, parentheses, implicit conversion]

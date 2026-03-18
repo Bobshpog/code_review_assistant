@@ -1,0 +1,76 @@
+id: performance/missing_caching
+category: performance
+description: "Recomputing the same expensive value on every call without caching"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      def get_user_permissions(user_id):
+          config = load_config_from_disk("/etc/app/permissions.yaml")
+          roles = fetch_roles_from_db(user_id)
+          permissions = set()
+          for role in roles:
+              for perm in config["roles"][role]["permissions"]:
+                  permissions.add(perm)
+          return permissions
+
+      def handle_request(user_id, action):
+          perms = get_user_permissions(user_id)
+          return action in perms
+    bug_line_start: 1
+  typescript:
+    code: |
+      function getUserPermissions(userId: string): Set<string> {
+        const config = JSON.parse(fs.readFileSync("/etc/app/permissions.json", "utf-8"));
+        const roles = fetchRolesFromDb(userId);
+        const permissions = new Set<string>();
+        for (const role of roles) {
+          for (const perm of config.roles[role].permissions) {
+            permissions.add(perm);
+          }
+        }
+        return permissions;
+      }
+
+      function handleRequest(userId: string, action: string): boolean {
+        const perms = getUserPermissions(userId);
+        return perms.has(action);
+      }
+    bug_line_start: 1
+  java:
+    code: |
+      public Set<String> getUserPermissions(String userId) {
+          Config config = loadConfigFromDisk("/etc/app/permissions.yaml");
+          List<String> roles = fetchRolesFromDb(userId);
+          Set<String> permissions = new HashSet<>();
+          for (String role : roles) {
+              for (String perm : config.getRoles().get(role).getPermissions()) {
+                  permissions.add(perm);
+              }
+          }
+          return permissions;
+      }
+
+      public boolean handleRequest(String userId, String action) {
+          Set<String> perms = getUserPermissions(userId);
+          return perms.contains(action);
+      }
+    bug_line_start: 1
+
+expected:
+  python:
+    must_detect: [missing_caching]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [cache, memoize, lru_cache, functools]
+  typescript:
+    must_detect: [missing_caching]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [cache, memoize, Map, store]
+  java:
+    must_detect: [missing_caching]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [cache, memoize, ConcurrentHashMap, computeIfAbsent]

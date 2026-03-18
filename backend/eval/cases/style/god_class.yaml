@@ -1,0 +1,67 @@
+id: style/god_class
+category: style
+description: "Class with too many methods and mixed responsibilities acting as a god object"
+difficulty: hard
+
+snippets:
+  python:
+    code: |
+      class AppManager:
+          def authenticate(self, user, pwd): pass
+          def send_email(self, to, body): pass
+          def generate_report(self, data): pass
+          def upload_file(self, path): pass
+          def parse_csv(self, raw): pass
+          def encrypt_data(self, payload): pass
+          def log_event(self, event): pass
+          def validate_input(self, form): pass
+          def resize_image(self, img, w, h): pass
+          def schedule_task(self, task, time): pass
+    bug_line_start: 1
+  typescript:
+    code: |
+      class AppManager {
+          authenticate(user: string, pwd: string): boolean { return true; }
+          sendEmail(to: string, body: string): void {}
+          generateReport(data: object): string { return ""; }
+          uploadFile(path: string): Promise<void> { return Promise.resolve(); }
+          parseCsv(raw: string): string[][] { return []; }
+          encryptData(payload: string): string { return ""; }
+          logEvent(event: string): void {}
+          validateInput(form: object): boolean { return true; }
+          resizeImage(img: Buffer, w: number, h: number): Buffer { return img; }
+          scheduleTask(task: string, time: Date): void {}
+      }
+    bug_line_start: 1
+  java:
+    code: |
+      public class AppManager {
+          public boolean authenticate(String user, String pwd) { return true; }
+          public void sendEmail(String to, String body) {}
+          public String generateReport(Object data) { return ""; }
+          public void uploadFile(String path) {}
+          public String[][] parseCsv(String raw) { return new String[0][]; }
+          public String encryptData(String payload) { return ""; }
+          public void logEvent(String event) {}
+          public boolean validateInput(Object form) { return true; }
+          public byte[] resizeImage(byte[] img, int w, int h) { return img; }
+          public void scheduleTask(String task, Date time) {}
+      }
+    bug_line_start: 1
+
+expected:
+  python:
+    must_detect: [god_class]
+    expected_category: style
+    expected_severity: warning
+    keywords: [god class, single responsibility, cohesion, split, too many]
+  typescript:
+    must_detect: [god_class]
+    expected_category: style
+    expected_severity: warning
+    keywords: [god class, single responsibility, cohesion, split, too many]
+  java:
+    must_detect: [god_class]
+    expected_category: style
+    expected_severity: warning
+    keywords: [god class, single responsibility, cohesion, split, too many]

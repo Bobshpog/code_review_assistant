@@ -1,0 +1,63 @@
+id: style/missing_docs
+category: style
+description: "Public API function or class with no docstring, JSDoc, or Javadoc"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      class PaymentProcessor:
+          def charge(self, customer_id: str, amount: float) -> bool:
+              if amount <= 0:
+                  return False
+              result = self._gateway.process(customer_id, amount)
+              return result.success
+
+          def refund(self, transaction_id: str, amount: float) -> bool:
+              return self._gateway.reverse(transaction_id, amount)
+    bug_line_start: 1
+  typescript:
+    code: |
+      export class PaymentProcessor {
+          async charge(customerId: string, amount: number): Promise<boolean> {
+              if (amount <= 0) return false;
+              const result = await this.gateway.process(customerId, amount);
+              return result.success;
+          }
+
+          async refund(transactionId: string, amount: number): Promise<boolean> {
+              return this.gateway.reverse(transactionId, amount);
+          }
+      }
+    bug_line_start: 1
+  java:
+    code: |
+      public class PaymentProcessor {
+          public boolean charge(String customerId, double amount) {
+              if (amount <= 0) return false;
+              Result result = gateway.process(customerId, amount);
+              return result.isSuccess();
+          }
+
+          public boolean refund(String transactionId, double amount) {
+              return gateway.reverse(transactionId, amount);
+          }
+      }
+    bug_line_start: 1
+
+expected:
+  python:
+    must_detect: [missing_docs]
+    expected_category: style
+    expected_severity: info
+    keywords: [docstring, documentation, doc, public, API]
+  typescript:
+    must_detect: [missing_docs]
+    expected_category: style
+    expected_severity: info
+    keywords: [JSDoc, documentation, doc, public, API]
+  java:
+    must_detect: [missing_docs]
+    expected_category: style
+    expected_severity: info
+    keywords: [Javadoc, documentation, doc, public, API]

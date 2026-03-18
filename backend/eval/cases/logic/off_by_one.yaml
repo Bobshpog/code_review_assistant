@@ -1,0 +1,51 @@
+id: logic/off_by_one
+category: logic
+description: "Off-by-one error causing index out of bounds access"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      def sum_elements(arr):
+          total = 0
+          for i in range(len(arr) + 1):
+              total += arr[i]
+          return total
+    bug_line_start: 3
+  typescript:
+    code: |
+      function sumElements(arr: number[]): number {
+          let total = 0;
+          for (let i = 0; i <= arr.length; i++) {
+              total += arr[i];
+          }
+          return total;
+      }
+    bug_line_start: 3
+  java:
+    code: |
+      public int sumElements(int[] arr) {
+          int total = 0;
+          for (int i = 0; i <= arr.length; i++) {
+              total += arr[i];
+          }
+          return total;
+      }
+    bug_line_start: 3
+
+expected:
+  python:
+    must_detect: [off_by_one]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [off-by-one, index, out of bounds, range, len]
+  typescript:
+    must_detect: [off_by_one]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [off-by-one, index, out of bounds, length]
+  java:
+    must_detect: [off_by_one]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [off-by-one, index, ArrayIndexOutOfBoundsException, length]

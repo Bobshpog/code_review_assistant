@@ -1,0 +1,70 @@
+id: security/xxe
+category: security
+description: "XML External Entity injection via parser configured to resolve external entities"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      from flask import Flask, request
+      from lxml import etree
+
+      app = Flask(__name__)
+
+      @app.route("/parse-xml", methods=["POST"])
+      def parse_xml():
+          xml_data = request.get_data()
+          parser = etree.XMLParser(resolve_entities=True)
+          tree = etree.fromstring(xml_data, parser=parser)
+          return {"root_tag": tree.tag, "text": tree.text}
+    bug_line_start: 9
+  typescript:
+    code: |
+      import express from 'express';
+      import { parseString } from 'xml2js';
+
+      const app = express();
+      app.use(express.text({ type: 'application/xml' }));
+
+      app.post('/parse-xml', (req, res) => {
+        const options = { explicitArray: false, xmlns: true };
+        parseString(req.body, options, (err, result) => {
+          if (err) return res.status(400).json({ error: 'Invalid XML' });
+          res.json(result);
+        });
+      });
+    bug_line_start: 9
+  java:
+    code: |
+      import javax.servlet.http.*;
+      import javax.xml.parsers.*;
+      import org.w3c.dom.*;
+      import java.io.*;
+
+      public class XmlServlet extends HttpServlet {
+          protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+              DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+              DocumentBuilder builder = factory.newDocumentBuilder();
+              Document doc = builder.parse(req.getInputStream());
+              String rootTag = doc.getDocumentElement().getTagName();
+              resp.getWriter().write("{\"root\": \"" + rootTag + "\"}");
+          }
+      }
+    bug_line_start: 8
+
+expected:
+  python:
+    must_detect: [xxe]
+    expected_category: security
+    expected_severity: critical
+    keywords: [xxe, xml external entity, resolve_entities, defusedxml, disable]
+  typescript:
+    must_detect: [xxe]
+    expected_category: security
+    expected_severity: critical
+    keywords: [xxe, xml external entity, external entities, disable, dtd]
+  java:
+    must_detect: [xxe]
+    expected_category: security
+    expected_severity: critical
+    keywords: [xxe, xml external entity, FEATURE_EXTERNAL_ENTITIES, disallow-doctype-decl, setFeature]

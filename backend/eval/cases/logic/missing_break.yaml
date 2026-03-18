@@ -1,0 +1,55 @@
+id: logic/missing_break
+category: logic
+description: "Switch/match statement with unintended fallthrough due to missing break"
+difficulty: easy
+
+snippets:
+  typescript:
+    code: |
+      function getDayType(day: string): string {
+          let type: string;
+          switch (day) {
+              case "Monday":
+              case "Tuesday":
+              case "Wednesday":
+              case "Thursday":
+              case "Friday":
+                  type = "weekday";
+              case "Saturday":
+              case "Sunday":
+                  type = "weekend";
+              default:
+                  type = "unknown";
+          }
+          return type;
+      }
+    bug_line_start: 9
+  java:
+    code: |
+      public String getLabel(int code) {
+          String label;
+          switch (code) {
+              case 1:
+                  label = "active";
+              case 2:
+                  label = "pending";
+              case 3:
+                  label = "closed";
+              default:
+                  label = "unknown";
+          }
+          return label;
+      }
+    bug_line_start: 5
+
+expected:
+  typescript:
+    must_detect: [missing_break]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [break, fallthrough, switch, case]
+  java:
+    must_detect: [missing_break]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [break, fallthrough, switch, case]

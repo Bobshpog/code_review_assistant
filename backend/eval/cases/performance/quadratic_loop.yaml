@@ -1,0 +1,66 @@
+id: performance/quadratic_loop
+category: performance
+description: "Nested loop iterating over the same collection causing O(n^2) complexity"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      def find_duplicates(items):
+          duplicates = []
+          for i in range(len(items)):
+              for j in range(len(items)):
+                  if i != j and items[i] == items[j]:
+                      if items[i] not in duplicates:
+                          duplicates.append(items[i])
+          return duplicates
+    bug_line_start: 3
+  typescript:
+    code: |
+      function findDuplicates(items: string[]): string[] {
+        const duplicates: string[] = [];
+        for (let i = 0; i < items.length; i++) {
+          for (let j = 0; j < items.length; j++) {
+            if (i !== j && items[i] === items[j]) {
+              if (!duplicates.includes(items[i])) {
+                duplicates.push(items[i]);
+              }
+            }
+          }
+        }
+        return duplicates;
+      }
+    bug_line_start: 3
+  java:
+    code: |
+      public List<String> findDuplicates(List<String> items) {
+          List<String> duplicates = new ArrayList<>();
+          for (int i = 0; i < items.size(); i++) {
+              for (int j = 0; j < items.size(); j++) {
+                  if (i != j && items.get(i).equals(items.get(j))) {
+                      if (!duplicates.contains(items.get(i))) {
+                          duplicates.add(items.get(i));
+                      }
+                  }
+              }
+          }
+          return duplicates;
+      }
+    bug_line_start: 3
+
+expected:
+  python:
+    must_detect: [quadratic_loop]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [set, hash, O(n), quadratic]
+  typescript:
+    must_detect: [quadratic_loop]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [Set, hash, O(n), quadratic]
+  java:
+    must_detect: [quadratic_loop]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [HashSet, O(n), quadratic]

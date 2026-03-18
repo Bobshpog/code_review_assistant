@@ -1,0 +1,60 @@
+id: style/inconsistent_format
+category: style
+description: "Mixed formatting styles within the same file (spacing, quotes, braces)"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      def add(a,b):
+          return a+b
+
+      def subtract( a, b ):
+          return a - b
+
+      def multiply(a , b):
+          return a*b
+    bug_line_start: 1
+  typescript:
+    code: |
+      const greet = (name: string) => {
+          return "Hello, " + name;
+      };
+
+      const farewell = (name: string) =>
+      {
+          return 'Goodbye, ' + name
+      }
+
+      const welcome = function(name: string){ return `Welcome, ${name}`; };
+    bug_line_start: 1
+  java:
+    code: |
+      public void greet(String name){
+          System.out.println("Hello, "+name);
+      }
+
+      public void farewell( String name )
+      {
+          System.out.println( "Goodbye, " + name );
+      }
+
+      public void welcome(String name) { System.out.println("Welcome, "+name); }
+    bug_line_start: 1
+
+expected:
+  python:
+    must_detect: [inconsistent_format]
+    expected_category: style
+    expected_severity: info
+    keywords: [inconsistent, formatting, spacing, style, PEP 8]
+  typescript:
+    must_detect: [inconsistent_format]
+    expected_category: style
+    expected_severity: info
+    keywords: [inconsistent, formatting, style, quotes, braces]
+  java:
+    must_detect: [inconsistent_format]
+    expected_category: style
+    expected_severity: info
+    keywords: [inconsistent, formatting, style, braces, spacing]

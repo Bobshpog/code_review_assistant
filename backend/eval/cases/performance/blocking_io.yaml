@@ -1,0 +1,68 @@
+id: performance/blocking_io
+category: performance
+description: "Synchronous blocking I/O call used in an async context"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      import asyncio
+      import requests
+
+      async def fetch_all_profiles(user_ids):
+          profiles = []
+          for uid in user_ids:
+              resp = requests.get(f"https://api.example.com/users/{uid}")
+              profiles.append(resp.json())
+          return profiles
+
+      async def main():
+          return await fetch_all_profiles([1, 2, 3, 4, 5])
+    bug_line_start: 7
+  typescript:
+    code: |
+      import * as fs from "fs";
+
+      async function loadTemplates(templateDir: string): Promise<Map<string, string>> {
+        const templates = new Map<string, string>();
+        const files = fs.readdirSync(templateDir);
+        for (const file of files) {
+          const content = fs.readFileSync(`${templateDir}/${file}`, "utf-8");
+          templates.set(file, content);
+        }
+        return templates;
+      }
+    bug_line_start: 5
+  java:
+    code: |
+      @Async
+      public CompletableFuture<List<Profile>> fetchAllProfiles(List<Long> userIds) {
+          List<Profile> profiles = new ArrayList<>();
+          for (Long uid : userIds) {
+              HttpURLConnection conn = (HttpURLConnection)
+                  new URL("https://api.example.com/users/" + uid).openConnection();
+              BufferedReader reader = new BufferedReader(
+                  new InputStreamReader(conn.getInputStream()));
+              String body = reader.lines().collect(Collectors.joining());
+              profiles.add(objectMapper.readValue(body, Profile.class));
+          }
+          return CompletableFuture.completedFuture(profiles);
+      }
+    bug_line_start: 5
+
+expected:
+  python:
+    must_detect: [blocking_io]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [aiohttp, httpx, async, await, blocking, event loop]
+  typescript:
+    must_detect: [blocking_io]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [readFile, promises, async, fs/promises, blocking]
+  java:
+    must_detect: [blocking_io]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [HttpClient, async, non-blocking, reactive, CompletableFuture]

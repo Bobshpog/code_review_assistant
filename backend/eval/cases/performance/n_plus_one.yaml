@@ -1,0 +1,67 @@
+id: performance/n_plus_one
+category: performance
+description: "Database query executed inside a loop causing N+1 query problem"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      def get_order_details(db, order_ids):
+          orders = []
+          for order_id in order_ids:
+              order = db.execute(
+                  "SELECT * FROM orders WHERE id = %s", (order_id,)
+              ).fetchone()
+              items = db.execute(
+                  "SELECT * FROM order_items WHERE order_id = %s", (order_id,)
+              ).fetchall()
+              orders.append({"order": order, "items": items})
+          return orders
+    bug_line_start: 3
+  typescript:
+    code: |
+      async function getOrderDetails(db: Database, orderIds: number[]) {
+        const orders = [];
+        for (const orderId of orderIds) {
+          const order = await db.query(
+            "SELECT * FROM orders WHERE id = $1", [orderId]
+          );
+          const items = await db.query(
+            "SELECT * FROM order_items WHERE order_id = $1", [orderId]
+          );
+          orders.push({ order: order.rows[0], items: items.rows });
+        }
+        return orders;
+      }
+    bug_line_start: 3
+  java:
+    code: |
+      public List<OrderDetail> getOrderDetails(JdbcTemplate db, List<Long> orderIds) {
+          List<OrderDetail> results = new ArrayList<>();
+          for (Long orderId : orderIds) {
+              Order order = db.queryForObject(
+                  "SELECT * FROM orders WHERE id = ?", new OrderMapper(), orderId);
+              List<OrderItem> items = db.query(
+                  "SELECT * FROM order_items WHERE order_id = ?", new ItemMapper(), orderId);
+              results.add(new OrderDetail(order, items));
+          }
+          return results;
+      }
+    bug_line_start: 3
+
+expected:
+  python:
+    must_detect: [n_plus_one]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [N+1, batch, IN clause, single query, join]
+  typescript:
+    must_detect: [n_plus_one]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [N+1, batch, IN clause, single query, join]
+  java:
+    must_detect: [n_plus_one]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [N+1, batch, IN clause, single query, join]

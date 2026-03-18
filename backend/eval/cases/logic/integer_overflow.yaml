@@ -1,0 +1,48 @@
+id: logic/integer_overflow
+category: logic
+description: "Integer multiplication without overflow bounds checking"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      import ctypes
+
+      def compute_allocation_size(width, height, bytes_per_pixel):
+          size = ctypes.c_int32(width * height * bytes_per_pixel).value
+          buffer = bytearray(size)
+          return buffer
+    bug_line_start: 4
+  typescript:
+    code: |
+      function computeArrayIndex(row: number, cols: number, col: number): number {
+          const index = row * cols + col;
+          const buffer = new Int32Array(1);
+          buffer[0] = index;
+          return buffer[0];
+      }
+    bug_line_start: 2
+  java:
+    code: |
+      public byte[] allocateBuffer(int width, int height, int bytesPerPixel) {
+          int size = width * height * bytesPerPixel;
+          return new byte[size];
+      }
+    bug_line_start: 2
+
+expected:
+  python:
+    must_detect: [integer_overflow]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [overflow, integer, multiplication, bounds, truncation]
+  typescript:
+    must_detect: [integer_overflow]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [overflow, integer, 32-bit, Number.MAX_SAFE_INTEGER, precision]
+  java:
+    must_detect: [integer_overflow]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [overflow, integer, multiplication, long, Math.multiplyExact]

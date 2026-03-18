@@ -1,0 +1,92 @@
+id: style/mixed_concerns
+category: style
+description: "Single function mixing database access, HTTP calls, and formatting logic"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      def get_user_summary(user_id: int) -> str:
+          row = db.execute("SELECT name, email FROM users WHERE id = ?", (user_id,))
+          if not row:
+              raise ValueError(f"User {user_id} not found in database")
+          cached = cache.get(f"score:{user_id}")
+          if cached:
+              score = cached
+          else:
+              response = requests.get(f"https://api.example.com/scores/{user_id}")
+              if response.status_code != 200:
+                  raise RuntimeError(f"Score API returned {response.status_code}")
+              score = response.json()["score"]
+              cache.set(f"score:{user_id}", score, ttl=300)
+          name = row[0].upper()
+          badge = "gold" if score > 90 else "silver" if score > 70 else "bronze"
+          return f"<div class='card'><h1>{name}</h1><span class='{badge}'>{badge}</span><p>Score: {score}</p><p>Email: {row[1]}</p></div>"
+    bug_line_start: 1
+  typescript:
+    code: |
+      async function getUserSummary(userId: number): Promise<string> {
+          const row = await db.query("SELECT name, email FROM users WHERE id = $1", [userId]);
+          if (row.rows.length === 0) {
+              throw new Error(`User ${userId} not found in database`);
+          }
+          let score: number;
+          const cached = await cache.get(`score:${userId}`);
+          if (cached) {
+              score = JSON.parse(cached);
+          } else {
+              const response = await fetch(`https://api.example.com/scores/${userId}`);
+              if (!response.ok) {
+                  throw new Error(`Score API returned ${response.status}`);
+              }
+              score = (await response.json()).score;
+              await cache.set(`score:${userId}`, JSON.stringify(score), { EX: 300 });
+          }
+          const name = row.rows[0].name.toUpperCase();
+          const badge = score > 90 ? "gold" : score > 70 ? "silver" : "bronze";
+          return `<div class="card"><h1>${name}</h1><span class="${badge}">${badge}</span><p>Score: ${score}</p><p>Email: ${row.rows[0].email}</p></div>`;
+      }
+    bug_line_start: 1
+  java:
+    code: |
+      public String getUserSummary(int userId) throws Exception {
+          ResultSet rs = stmt.executeQuery("SELECT name, email FROM users WHERE id = " + userId);
+          if (!rs.next()) {
+              throw new IllegalArgumentException("User " + userId + " not found in database");
+          }
+          String name = rs.getString("name").toUpperCase();
+          String email = rs.getString("email");
+          String score;
+          String cached = cache.get("score:" + userId);
+          if (cached != null) {
+              score = cached;
+          } else {
+              URL url = new URL("https://api.example.com/scores/" + userId);
+              HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+              if (conn.getResponseCode() != 200) {
+                  throw new RuntimeException("Score API returned " + conn.getResponseCode());
+              }
+              score = new Scanner(conn.getInputStream()).nextLine();
+              cache.set("score:" + userId, score, 300);
+          }
+          String badge = Integer.parseInt(score) > 90 ? "gold" : Integer.parseInt(score) > 70 ? "silver" : "bronze";
+          return "<div class='card'><h1>" + name + "</h1><span class='" + badge + "'>" + badge + "</span><p>Score: " + score + "</p><p>Email: " + email + "</p></div>";
+      }
+    bug_line_start: 1
+
+expected:
+  python:
+    must_detect: [mixed_concerns]
+    expected_category: style
+    expected_severity: warning
+    keywords: [separation of concerns, single responsibility, mixed, layer, refactor]
+  typescript:
+    must_detect: [mixed_concerns]
+    expected_category: style
+    expected_severity: warning
+    keywords: [separation of concerns, single responsibility, mixed, layer, refactor]
+  java:
+    must_detect: [mixed_concerns]
+    expected_category: style
+    expected_severity: warning
+    keywords: [separation of concerns, single responsibility, mixed, layer, refactor]

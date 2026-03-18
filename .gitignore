@@ -27,3 +27,6 @@ frontend/dist/
 
 # Docker
 .docker/
+
+# Eval results
+backend/eval/results/

@@ -1,0 +1,57 @@
+id: syntax/invalid_syntax
+category: syntax
+description: "Invalid keyword usage or malformed language construct"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      def check_value(x: int) -> str:
+          if x > 10:
+              return "high"
+          elif x > 5
+              return "medium"
+          else:
+              return "low"
+    bug_line_start: 4
+  typescript:
+    code: |
+      function checkValue(x: number): string {
+          if (x > 10) {
+              return "high";
+          } else if x > 5 {
+              return "medium";
+          } else {
+              return "low";
+          }
+      }
+    bug_line_start: 4
+  java:
+    code: |
+      public String checkValue(int x) {
+          if (x > 10) {
+              return "high";
+          } else if x > 5 {
+              return "medium";
+          } else {
+              return "low";
+          }
+      }
+    bug_line_start: 4
+
+expected:
+  python:
+    must_detect: [invalid_syntax]
+    expected_category: syntax
+    expected_severity: warning
+    keywords: [syntax, colon, elif, invalid]
+  typescript:
+    must_detect: [invalid_syntax]
+    expected_category: syntax
+    expected_severity: warning
+    keywords: [syntax, parenthesis, condition, invalid]
+  java:
+    must_detect: [invalid_syntax]
+    expected_category: syntax
+    expected_severity: warning
+    keywords: [syntax, parenthesis, condition, invalid]

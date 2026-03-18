@@ -1,0 +1,45 @@
+id: logic/null_deref
+category: logic
+description: "Null/None dereference without prior null check"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      def get_username(user_dict):
+          user = user_dict.get("user")
+          return user.name
+    bug_line_start: 3
+  typescript:
+    code: |
+      interface User { name: string; }
+
+      function getUsername(users: Map<string, User>): string {
+          const user = users.get("admin");
+          return user.name;
+      }
+    bug_line_start: 5
+  java:
+    code: |
+      public String getUsername(Map<String, User> users) {
+          User user = users.get("admin");
+          return user.getName();
+      }
+    bug_line_start: 3
+
+expected:
+  python:
+    must_detect: [null_deref]
+    expected_category: logic
+    expected_severity: critical
+    keywords: ["None", NoneType, AttributeError, null check, optional]
+  typescript:
+    must_detect: [null_deref]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [undefined, "null", optional chaining, TypeError]
+  java:
+    must_detect: [null_deref]
+    expected_category: logic
+    expected_severity: critical
+    keywords: ["null", NullPointerException, "null check", Optional]

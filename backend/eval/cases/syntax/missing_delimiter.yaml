@@ -1,0 +1,32 @@
+id: syntax/missing_delimiter
+category: syntax
+description: "Missing semicolon or colon delimiter causing syntax error"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      def greet(name: str) -> str
+          message = f"Hello, {name}"
+          return message
+    bug_line_start: 1
+  java:
+    code: |
+      public String greet(String name) {
+          String message = "Hello, " + name
+          System.out.println(message);
+          return message;
+      }
+    bug_line_start: 2
+
+expected:
+  python:
+    must_detect: [missing_delimiter]
+    expected_category: syntax
+    expected_severity: warning
+    keywords: [colon, missing, syntax, delimiter]
+  java:
+    must_detect: [missing_delimiter]
+    expected_category: syntax
+    expected_severity: warning
+    keywords: [semicolon, missing, syntax, delimiter]

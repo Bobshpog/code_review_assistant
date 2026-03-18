@@ -1,0 +1,112 @@
+id: style/long_function
+category: style
+description: "Function with too many lines and multiple responsibilities"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      def handle_user_registration(request):
+          username = request.get("username", "").strip()
+          email = request.get("email", "").strip()
+          if not username or len(username) < 3:
+              return {"error": "Invalid username"}
+          if "@" not in email:
+              return {"error": "Invalid email"}
+          password = request.get("password", "")
+          if len(password) < 8:
+              return {"error": "Password too short"}
+          if not re.match(r'^[\w.+-]+@[\w-]+\.[\w.]+$', email):
+              return {"error": "Malformed email"}
+          if rate_limiter.is_limited(request.get("ip")):
+              return {"error": "Too many attempts"}
+          hashed = hashlib.sha256(password.encode()).hexdigest()
+          user_id = db.execute("INSERT INTO users VALUES (?, ?, ?)", (username, email, hashed))
+          db.execute("INSERT INTO audit_log VALUES (?, ?, ?)", (user_id, "registered", datetime.now()))
+          send_email(email, "Welcome!", f"Hello {username}")
+          log_event("registration", {"user_id": user_id})
+          profile = {"user_id": user_id, "status": "created", "username": username}
+          profile["display_name"] = username.title()
+          profile["joined"] = datetime.now().isoformat()
+          return profile
+    bug_line_start: 1
+  typescript:
+    code: |
+      async function handleUserRegistration(req: Request): Promise<Response> {
+          const { username, email, password } = req.body;
+          if (!username || username.trim().length < 3) {
+              return Response.json({ error: "Invalid username" }, { status: 400 });
+          }
+          if (!email.includes("@")) {
+              return Response.json({ error: "Invalid email" }, { status: 400 });
+          }
+          if (password.length < 8) {
+              return Response.json({ error: "Password too short" }, { status: 400 });
+          }
+          if (!/^[\w.+-]+@[\w-]+\.[\w.]+$/.test(email)) {
+              return Response.json({ error: "Malformed email" }, { status: 400 });
+          }
+          const limited = await rateLimiter.check(req.ip);
+          if (limited) {
+              return Response.json({ error: "Too many attempts" }, { status: 429 });
+          }
+          const hashed = await bcrypt.hash(password, 10);
+          const userId = await db.query("INSERT INTO users VALUES ($1, $2, $3)", [username, email, hashed]);
+          await db.query("INSERT INTO audit_log VALUES ($1, $2, $3)", [userId, "registered", new Date()]);
+          await sendEmail(email, "Welcome!", `Hello ${username}`);
+          logEvent("registration", { userId });
+          const profile = { userId, status: "created", username, displayName: username.charAt(0).toUpperCase() + username.slice(1) };
+          return Response.json(profile);
+      }
+    bug_line_start: 1
+  java:
+    code: |
+      public ResponseEntity<Map<String, Object>> handleUserRegistration(RegistrationRequest request) {
+          String username = request.getUsername().trim();
+          String email = request.getEmail().trim();
+          if (username.isEmpty() || username.length() < 3) {
+              return ResponseEntity.badRequest().body(Map.of("error", "Invalid username"));
+          }
+          if (!email.contains("@")) {
+              return ResponseEntity.badRequest().body(Map.of("error", "Invalid email"));
+          }
+          String password = request.getPassword();
+          if (password.length() < 8) {
+              return ResponseEntity.badRequest().body(Map.of("error", "Password too short"));
+          }
+          if (!email.matches("^[\\w.+-]+@[\\w-]+\\.[\\w.]+$")) {
+              return ResponseEntity.badRequest().body(Map.of("error", "Malformed email"));
+          }
+          if (rateLimiter.isLimited(request.getIp())) {
+              return ResponseEntity.status(429).body(Map.of("error", "Too many attempts"));
+          }
+          String hashed = BCrypt.hashpw(password, BCrypt.gensalt());
+          Long userId = userRepository.save(new User(username, email, hashed)).getId();
+          auditRepository.save(new AuditEntry(userId, "registered", LocalDateTime.now()));
+          emailService.send(email, "Welcome!", "Hello " + username);
+          eventLogger.log("registration", Map.of("userId", userId));
+          Map<String, Object> profile = new HashMap<>();
+          profile.put("userId", userId);
+          profile.put("status", "created");
+          profile.put("displayName", username.substring(0, 1).toUpperCase() + username.substring(1));
+          profile.put("joined", LocalDateTime.now().toString());
+          return ResponseEntity.ok(profile);
+      }
+    bug_line_start: 1
+
+expected:
+  python:
+    must_detect: [long_function]
+    expected_category: style
+    expected_severity: warning
+    keywords: [long function, single responsibility, extract, refactor, separation]
+  typescript:
+    must_detect: [long_function]
+    expected_category: style
+    expected_severity: warning
+    keywords: [long function, single responsibility, extract, refactor, separation]
+  java:
+    must_detect: [long_function]
+    expected_category: style
+    expected_severity: warning
+    keywords: [long function, single responsibility, extract, refactor, separation]

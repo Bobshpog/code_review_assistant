@@ -1,0 +1,59 @@
+id: logic/infinite_loop
+category: logic
+description: "While loop with condition that never becomes false"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      def find_target(arr, target):
+          i = 0
+          while i < len(arr):
+              if arr[i] == target:
+                  return i
+              i -= 1
+          return -1
+    bug_line_start: 6
+  typescript:
+    code: |
+      function findTarget(arr: number[], target: number): number {
+          let i = 0;
+          while (i < arr.length) {
+              if (arr[i] === target) {
+                  return i;
+              }
+              i--;
+          }
+          return -1;
+      }
+    bug_line_start: 7
+  java:
+    code: |
+      public int findTarget(int[] arr, int target) {
+          int i = 0;
+          while (i < arr.length) {
+              if (arr[i] == target) {
+                  return i;
+              }
+              i--;
+          }
+          return -1;
+      }
+    bug_line_start: 7
+
+expected:
+  python:
+    must_detect: [infinite_loop]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [infinite loop, decrement, increment, loop termination, wrong direction]
+  typescript:
+    must_detect: [infinite_loop]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [infinite loop, decrement, increment, loop termination, wrong direction]
+  java:
+    must_detect: [infinite_loop]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [infinite loop, decrement, increment, loop termination, wrong direction]

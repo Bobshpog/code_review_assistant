@@ -1,0 +1,73 @@
+id: security/csrf_missing
+category: security
+description: "POST endpoint handling state-changing operation without CSRF token validation"
+difficulty: hard
+
+snippets:
+  python:
+    code: |
+      from flask import Flask, request, session, redirect
+
+      app = Flask(__name__)
+      app.secret_key = "supersecret"
+
+      @app.route("/transfer", methods=["POST"])
+      def transfer_funds():
+          if "user_id" not in session:
+              return redirect("/login")
+          to_account = request.form.get("to_account")
+          amount = float(request.form.get("amount", 0))
+          execute_transfer(session["user_id"], to_account, amount)
+          return {"status": "Transfer complete"}
+    bug_line_start: 6
+  typescript:
+    code: |
+      import express from 'express';
+      import session from 'express-session';
+
+      const app = express();
+      app.use(session({ secret: 'supersecret' }));
+      app.use(express.urlencoded({ extended: true }));
+
+      app.post('/transfer', (req, res) => {
+        if (!req.session.userId) return res.redirect('/login');
+        const { toAccount, amount } = req.body;
+        executeTransfer(req.session.userId, toAccount, parseFloat(amount));
+        res.json({ status: 'Transfer complete' });
+      });
+    bug_line_start: 8
+  java:
+    code: |
+      import javax.servlet.http.*;
+
+      public class TransferServlet extends HttpServlet {
+          protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+              HttpSession session = req.getSession(false);
+              if (session == null || session.getAttribute("userId") == null) {
+                  resp.sendRedirect("/login");
+                  return;
+              }
+              String toAccount = req.getParameter("toAccount");
+              double amount = Double.parseDouble(req.getParameter("amount"));
+              executeTransfer((String) session.getAttribute("userId"), toAccount, amount);
+              resp.getWriter().write("{\"status\": \"Transfer complete\"}");
+          }
+      }
+    bug_line_start: 4
+
+expected:
+  python:
+    must_detect: [csrf_missing]
+    expected_category: security
+    expected_severity: warning
+    keywords: [csrf, cross-site request forgery, token, CSRFProtect, WTForms]
+  typescript:
+    must_detect: [csrf_missing]
+    expected_category: security
+    expected_severity: warning
+    keywords: [csrf, cross-site request forgery, token, csurf, SameSite]
+  java:
+    must_detect: [csrf_missing]
+    expected_category: security
+    expected_severity: warning
+    keywords: [csrf, cross-site request forgery, token, synchronizer, SameSite]

@@ -1,0 +1,101 @@
+id: performance/thread_contention
+category: performance
+description: "Coarse-grained synchronization on class-level lock causing unnecessary thread contention"
+difficulty: hard
+
+snippets:
+  python:
+    code: |
+      import threading
+
+      class MetricsCollector:
+          _lock = threading.Lock()
+
+          def __init__(self):
+              self.counters = {}
+              self.gauges = {}
+
+          def increment(self, name, value=1):
+              with MetricsCollector._lock:
+                  self.counters[name] = self.counters.get(name, 0) + value
+
+          def set_gauge(self, name, value):
+              with MetricsCollector._lock:
+                  self.gauges[name] = value
+
+          def get_snapshot(self):
+              with MetricsCollector._lock:
+                  return {**self.counters, **self.gauges}
+    bug_line_start: 4
+  typescript:
+    code: |
+      class MetricsCollector {
+        private static mutex = new Mutex();
+        private counters: Map<string, number> = new Map();
+        private gauges: Map<string, number> = new Map();
+
+        async increment(name: string, value: number = 1) {
+          await MetricsCollector.mutex.runExclusive(() => {
+            this.counters.set(name, (this.counters.get(name) || 0) + value);
+          });
+        }
+
+        async setGauge(name: string, value: number) {
+          await MetricsCollector.mutex.runExclusive(() => {
+            this.gauges.set(name, value);
+          });
+        }
+
+        async getSnapshot(): Promise<Record<string, number>> {
+          return MetricsCollector.mutex.runExclusive(() => {
+            return Object.fromEntries([...this.counters, ...this.gauges]);
+          });
+        }
+      }
+    bug_line_start: 2
+  java:
+    code: |
+      public class MetricsCollector {
+          private static final Object LOCK = new Object();
+          private final Map<String, Long> counters = new HashMap<>();
+          private final Map<String, Double> gauges = new HashMap<>();
+
+          public void increment(String name, long value) {
+              synchronized (LOCK) {
+                  counters.merge(name, value, Long::sum);
+              }
+          }
+
+          public void setGauge(String name, double value) {
+              synchronized (LOCK) {
+                  gauges.put(name, value);
+              }
+          }
+
+          public Map<String, Number> getSnapshot() {
+              synchronized (LOCK) {
+                  Map<String, Number> snapshot = new HashMap<>();
+                  snapshot.putAll(counters);
+                  snapshot.putAll(gauges);
+                  return snapshot;
+              }
+          }
+      }
+    bug_line_start: 2
+
+expected:
+  python:
+    must_detect: [thread_contention]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [instance, lock, fine-grained, contention, class-level, shared]
+  typescript:
+    must_detect: [thread_contention]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [instance, lock, fine-grained, contention, class-level, shared]
+  java:
+    must_detect: [thread_contention]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [ConcurrentHashMap, AtomicLong, fine-grained, contention, ReadWriteLock, instance]

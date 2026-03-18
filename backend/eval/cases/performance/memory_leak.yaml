@@ -1,0 +1,82 @@
+id: performance/memory_leak
+category: performance
+description: "Event listener registered but never removed, causing a memory leak"
+difficulty: hard
+
+snippets:
+  python:
+    code: |
+      class DataProcessor:
+          def __init__(self, event_bus):
+              self.event_bus = event_bus
+              self.results = []
+              self.event_bus.on("data_received", self._on_data)
+              self.event_bus.on("error", self._on_error)
+
+          def _on_data(self, payload):
+              self.results.append(self.transform(payload))
+
+          def _on_error(self, err):
+              logging.error(f"Processing error: {err}")
+
+          def transform(self, payload):
+              return payload.strip().upper()
+    bug_line_start: 5
+  typescript:
+    code: |
+      class DataProcessor {
+        private results: string[] = [];
+
+        constructor(private element: HTMLElement) {
+          this.element.addEventListener("click", this.handleClick);
+          window.addEventListener("resize", this.handleResize);
+        }
+
+        private handleClick = (e: Event) => {
+          this.results.push((e.target as HTMLElement).textContent || "");
+        };
+
+        private handleResize = () => {
+          this.results = [];
+        };
+      }
+    bug_line_start: 5
+  java:
+    code: |
+      public class DataProcessor implements AutoCloseable {
+          private final EventBus eventBus;
+          private final List<String> results = new ArrayList<>();
+
+          public DataProcessor(EventBus eventBus) {
+              this.eventBus = eventBus;
+              this.eventBus.register(this);
+          }
+
+          @Subscribe
+          public void onDataReceived(DataEvent event) {
+              results.add(event.getPayload().toUpperCase());
+          }
+
+          @Override
+          public void close() {
+              results.clear();
+          }
+      }
+    bug_line_start: 7
+
+expected:
+  python:
+    must_detect: [memory_leak]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [remove, unsubscribe, cleanup, listener, __del__, close]
+  typescript:
+    must_detect: [memory_leak]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [removeEventListener, cleanup, dispose, destroy, listener]
+  java:
+    must_detect: [memory_leak]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [unregister, close, cleanup, listener, dispose]

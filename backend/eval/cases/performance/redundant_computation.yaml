@@ -1,0 +1,60 @@
+id: performance/redundant_computation
+category: performance
+description: "Same expensive calculation performed multiple times with identical inputs"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      def generate_report(transactions):
+          total = sum(t["amount"] for t in transactions)
+          avg = sum(t["amount"] for t in transactions) / len(transactions)
+          max_val = max(t["amount"] for t in transactions)
+          min_val = min(t["amount"] for t in transactions)
+          spread = max(t["amount"] for t in transactions) - min(t["amount"] for t in transactions)
+          return {
+              "total": total, "avg": avg,
+              "max": max_val, "min": min_val, "spread": spread,
+          }
+    bug_line_start: 3
+  typescript:
+    code: |
+      function generateReport(transactions: { amount: number }[]) {
+        const total = transactions.reduce((s, t) => s + t.amount, 0);
+        const avg = transactions.reduce((s, t) => s + t.amount, 0) / transactions.length;
+        const maxVal = Math.max(...transactions.map(t => t.amount));
+        const minVal = Math.min(...transactions.map(t => t.amount));
+        const spread = Math.max(...transactions.map(t => t.amount))
+                     - Math.min(...transactions.map(t => t.amount));
+        return { total, avg, max: maxVal, min: minVal, spread };
+      }
+    bug_line_start: 3
+  java:
+    code: |
+      public Map<String, Double> generateReport(List<Transaction> transactions) {
+          double total = transactions.stream().mapToDouble(Transaction::getAmount).sum();
+          double avg = transactions.stream().mapToDouble(Transaction::getAmount).average().orElse(0);
+          double max = transactions.stream().mapToDouble(Transaction::getAmount).max().orElse(0);
+          double min = transactions.stream().mapToDouble(Transaction::getAmount).min().orElse(0);
+          double spread = transactions.stream().mapToDouble(Transaction::getAmount).max().orElse(0)
+                        - transactions.stream().mapToDouble(Transaction::getAmount).min().orElse(0);
+          return Map.of("total", total, "avg", avg, "max", max, "min", min, "spread", spread);
+      }
+    bug_line_start: 3
+
+expected:
+  python:
+    must_detect: [redundant_computation]
+    expected_category: performance
+    expected_severity: info
+    keywords: [reuse, variable, computed, redundant, duplicate]
+  typescript:
+    must_detect: [redundant_computation]
+    expected_category: performance
+    expected_severity: info
+    keywords: [reuse, variable, computed, redundant, duplicate]
+  java:
+    must_detect: [redundant_computation]
+    expected_category: performance
+    expected_severity: info
+    keywords: [reuse, variable, summaryStatistics, single pass, redundant]

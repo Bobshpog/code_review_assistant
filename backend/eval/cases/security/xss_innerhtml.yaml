@@ -1,0 +1,62 @@
+id: security/xss_innerhtml
+category: security
+description: "Cross-site scripting via innerHTML assignment with user-controlled input"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      from flask import Flask, request
+      from jinja2 import Template
+
+      app = Flask(__name__)
+
+      @app.route("/profile")
+      def profile():
+          name = request.args.get("name", "")
+          template = Template("<h1>Welcome, " + name + "!</h1>")
+          return template.render()
+    bug_line_start: 9
+  typescript:
+    code: |
+      function renderComment(userComment: string) {
+        const container = document.getElementById('comments');
+        const div = document.createElement('div');
+        div.innerHTML = userComment;
+        container?.appendChild(div);
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      renderComment(params.get('comment') || '');
+    bug_line_start: 4
+  java:
+    code: |
+      import javax.servlet.http.*;
+      import java.io.*;
+
+      public class ProfileServlet extends HttpServlet {
+          protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+              String name = req.getParameter("name");
+              resp.setContentType("text/html");
+              PrintWriter out = resp.getWriter();
+              out.println("<h1>Welcome, " + name + "!</h1>");
+          }
+      }
+    bug_line_start: 9
+
+expected:
+  python:
+    must_detect: [xss_innerhtml]
+    expected_category: security
+    expected_severity: critical
+    keywords: [xss, cross-site scripting, escape, sanitize, autoescape]
+  typescript:
+    must_detect: [xss_innerhtml]
+    expected_category: security
+    expected_severity: critical
+    keywords: [xss, innerHTML, textContent, sanitize, escape]
+  java:
+    must_detect: [xss_innerhtml]
+    expected_category: security
+    expected_severity: critical
+    keywords: [xss, cross-site scripting, escape, encode, sanitize]

@@ -1,0 +1,63 @@
+id: security/weak_crypto
+category: security
+description: "Using weak hash algorithms (MD5/SHA1) for password storage instead of proper password hashing"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      import hashlib
+      import sqlite3
+
+      def register_user(username, password):
+          conn = sqlite3.connect("users.db")
+          password_hash = hashlib.md5(password.encode()).hexdigest()
+          conn.execute(
+              "INSERT INTO users (username, password_hash) VALUES (?, ?)",
+              (username, password_hash)
+          )
+          conn.commit()
+    bug_line_start: 6
+  typescript:
+    code: |
+      import crypto from 'crypto';
+      import { db } from './database';
+
+      async function registerUser(username: string, password: string) {
+        const passwordHash = crypto.createHash('md5').update(password).digest('hex');
+        await db.query(
+          'INSERT INTO users (username, password_hash) VALUES ($1, $2)',
+          [username, passwordHash]
+        );
+      }
+    bug_line_start: 5
+  java:
+    code: |
+      import java.security.MessageDigest;
+      import javax.xml.bind.DatatypeConverter;
+
+      public class AuthService {
+          public String hashPassword(String password) throws Exception {
+              MessageDigest md = MessageDigest.getInstance("MD5");
+              byte[] digest = md.digest(password.getBytes("UTF-8"));
+              return DatatypeConverter.printHexBinary(digest).toLowerCase();
+          }
+      }
+    bug_line_start: 6
+
+expected:
+  python:
+    must_detect: [weak_crypto]
+    expected_category: security
+    expected_severity: critical
+    keywords: [md5, weak hash, bcrypt, argon2, password hashing, scrypt]
+  typescript:
+    must_detect: [weak_crypto]
+    expected_category: security
+    expected_severity: critical
+    keywords: [md5, weak hash, bcrypt, argon2, password hashing, scrypt]
+  java:
+    must_detect: [weak_crypto]
+    expected_category: security
+    expected_severity: critical
+    keywords: [MD5, weak hash, bcrypt, argon2, password hashing, PBKDF2]

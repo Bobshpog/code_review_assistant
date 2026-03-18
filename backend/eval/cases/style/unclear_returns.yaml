@@ -1,0 +1,55 @@
+id: style/unclear_returns
+category: style
+description: "Function that returns multiple different types depending on conditions"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      def find_user(user_id: int):
+          if user_id < 0:
+              return -1
+          user = db.get(user_id)
+          if user is None:
+              return "not found"
+          if not user.active:
+              return False
+          return user
+    bug_line_start: 1
+  typescript:
+    code: |
+      function findUser(userId: number) {
+          if (userId < 0) return -1;
+          const user = db.get(userId);
+          if (!user) return "not found";
+          if (!user.active) return false;
+          return user;
+      }
+    bug_line_start: 1
+  java:
+    code: |
+      public Object findUser(int userId) {
+          if (userId < 0) return -1;
+          User user = db.get(userId);
+          if (user == null) return "not found";
+          if (!user.isActive()) return false;
+          return user;
+      }
+    bug_line_start: 1
+
+expected:
+  python:
+    must_detect: [unclear_returns]
+    expected_category: style
+    expected_severity: warning
+    keywords: [return type, inconsistent, union, multiple types, predictable]
+  typescript:
+    must_detect: [unclear_returns]
+    expected_category: style
+    expected_severity: warning
+    keywords: [return type, inconsistent, union, multiple types, predictable]
+  java:
+    must_detect: [unclear_returns]
+    expected_category: style
+    expected_severity: warning
+    keywords: [return type, Object, specific type, inconsistent, predictable]

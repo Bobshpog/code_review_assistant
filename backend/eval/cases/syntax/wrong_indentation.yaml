@@ -1,0 +1,64 @@
+id: syntax/wrong_indentation
+category: syntax
+description: "Indentation error causing unexpected behavior or syntax failure"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      def calculate_tax(income: float) -> float:
+          if income > 50000:
+              rate = 0.3
+            tax = income * rate
+          else:
+              rate = 0.2
+              tax = income * rate
+          return tax
+    bug_line_start: 4
+  typescript:
+    code: |
+      function calculateTax(income: number): number {
+          let rate: number;
+          let tax: number;
+          if (income > 50000) {
+              rate = 0.3;
+            tax = income * rate;
+          } else {
+              rate = 0.2;
+              tax = income * rate;
+          }
+          return tax;
+      }
+    bug_line_start: 6
+  java:
+    code: |
+      public double calculateTax(double income) {
+          double rate;
+          double tax;
+          if (income > 50000) {
+              rate = 0.3;
+            tax = income * rate;
+          } else {
+              rate = 0.2;
+              tax = income * rate;
+          }
+          return tax;
+      }
+    bug_line_start: 6
+
+expected:
+  python:
+    must_detect: [wrong_indentation]
+    expected_category: syntax
+    expected_severity: warning
+    keywords: [indentation, indent, whitespace, IndentationError]
+  typescript:
+    must_detect: [wrong_indentation]
+    expected_category: syntax
+    expected_severity: warning
+    keywords: [indentation, indent, alignment, formatting]
+  java:
+    must_detect: [wrong_indentation]
+    expected_category: syntax
+    expected_severity: warning
+    keywords: [indentation, indent, alignment, formatting]

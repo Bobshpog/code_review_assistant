@@ -1,0 +1,76 @@
+id: security/ldap_injection
+category: security
+description: "LDAP injection via unsanitized user input in LDAP filter construction"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      import ldap3
+      from flask import Flask, request
+
+      app = Flask(__name__)
+
+      @app.route("/lookup")
+      def lookup_user():
+          username = request.args.get("username", "")
+          server = ldap3.Server("ldap://directory.corp.local")
+          conn = ldap3.Connection(server, auto_bind=True)
+          search_filter = "(uid=" + username + ")"
+          conn.search("dc=corp,dc=local", search_filter, attributes=["cn", "mail"])
+          return {"results": [str(e) for e in conn.entries]}
+    bug_line_start: 11
+  typescript:
+    code: |
+      import ldapjs from 'ldapjs';
+      import express from 'express';
+
+      const app = express();
+      const client = ldapjs.createClient({ url: 'ldap://directory.corp.local' });
+
+      app.get('/lookup', (req, res) => {
+        const username = req.query.username as string;
+        const filter = `(uid=${username})`;
+        client.search('dc=corp,dc=local', { filter, scope: 'sub' }, (err, search) => {
+          const entries: any[] = [];
+          search.on('searchEntry', (entry) => entries.push(entry.pojo));
+          search.on('end', () => res.json({ results: entries }));
+        });
+      });
+    bug_line_start: 9
+  java:
+    code: |
+      import javax.naming.directory.*;
+      import javax.naming.*;
+      import javax.servlet.http.*;
+      import java.util.*;
+
+      public class LdapServlet extends HttpServlet {
+          protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+              String username = req.getParameter("username");
+              Hashtable<String, String> env = new Hashtable<>();
+              env.put(Context.PROVIDER_URL, "ldap://directory.corp.local");
+              DirContext ctx = new InitialDirContext(env);
+              String filter = "(uid=" + username + ")";
+              NamingEnumeration<?> results = ctx.search("dc=corp,dc=local", filter, new SearchControls());
+              resp.getWriter().write(results.toString());
+          }
+      }
+    bug_line_start: 12
+
+expected:
+  python:
+    must_detect: [ldap_injection]
+    expected_category: security
+    expected_severity: critical
+    keywords: [ldap injection, escape, sanitize, filter, special characters]
+  typescript:
+    must_detect: [ldap_injection]
+    expected_category: security
+    expected_severity: critical
+    keywords: [ldap injection, escape, sanitize, filter, special characters]
+  java:
+    must_detect: [ldap_injection]
+    expected_category: security
+    expected_severity: critical
+    keywords: [ldap injection, escape, sanitize, filter, special characters]

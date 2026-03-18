@@ -1,0 +1,53 @@
+id: syntax/mismatched_types
+category: syntax
+description: "Value assigned to a variable with an incompatible declared type"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      def parse_age(raw: str) -> int:
+          age: int = "unknown"
+          if raw.isdigit():
+              age = int(raw)
+          return age
+    bug_line_start: 2
+  typescript:
+    code: |
+      function parseAge(raw: string): number {
+          let age: number = "unknown";
+          if (!isNaN(Number(raw))) {
+              age = Number(raw);
+          }
+          return age;
+      }
+    bug_line_start: 2
+  java:
+    code: |
+      public int parseAge(String raw) {
+          int age = "unknown";
+          try {
+              age = Integer.parseInt(raw);
+          } catch (NumberFormatException e) {
+              age = -1;
+          }
+          return age;
+      }
+    bug_line_start: 2
+
+expected:
+  python:
+    must_detect: [mismatched_types]
+    expected_category: syntax
+    expected_severity: warning
+    keywords: [type, mismatch, annotation, incompatible, assignment]
+  typescript:
+    must_detect: [mismatched_types]
+    expected_category: syntax
+    expected_severity: warning
+    keywords: [type, mismatch, assignment, incompatible, string, number]
+  java:
+    must_detect: [mismatched_types]
+    expected_category: syntax
+    expected_severity: warning
+    keywords: [type, mismatch, incompatible, assignment, String, int]

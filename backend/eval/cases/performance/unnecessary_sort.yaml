@@ -1,0 +1,61 @@
+id: performance/unnecessary_sort
+category: performance
+description: "Sorting an entire collection just to find the minimum or maximum element"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      def get_cheapest_product(products):
+          sorted_products = sorted(products, key=lambda p: p["price"])
+          return sorted_products[0]
+
+      def get_newest_order(orders):
+          sorted_orders = sorted(orders, key=lambda o: o["created_at"], reverse=True)
+          return sorted_orders[0]
+    bug_line_start: 2
+  typescript:
+    code: |
+      interface Product { name: string; price: number; }
+
+      function getCheapestProduct(products: Product[]): Product {
+        const sorted = [...products].sort((a, b) => a.price - b.price);
+        return sorted[0];
+      }
+
+      function getMostExpensive(products: Product[]): Product {
+        const sorted = [...products].sort((a, b) => b.price - a.price);
+        return sorted[0];
+      }
+    bug_line_start: 4
+  java:
+    code: |
+      public Product getCheapestProduct(List<Product> products) {
+          List<Product> sorted = new ArrayList<>(products);
+          sorted.sort(Comparator.comparing(Product::getPrice));
+          return sorted.get(0);
+      }
+
+      public Product getMostExpensive(List<Product> products) {
+          List<Product> sorted = new ArrayList<>(products);
+          sorted.sort(Comparator.comparing(Product::getPrice).reversed());
+          return sorted.get(0);
+      }
+    bug_line_start: 2
+
+expected:
+  python:
+    must_detect: [unnecessary_sort]
+    expected_category: performance
+    expected_severity: info
+    keywords: [min, max, O(n), O(n log n), sort]
+  typescript:
+    must_detect: [unnecessary_sort]
+    expected_category: performance
+    expected_severity: info
+    keywords: [reduce, Math.min, O(n), sort]
+  java:
+    must_detect: [unnecessary_sort]
+    expected_category: performance
+    expected_severity: info
+    keywords: [Collections.min, stream, min, O(n), sort]

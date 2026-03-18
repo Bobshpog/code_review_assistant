@@ -1,0 +1,69 @@
+id: logic/double_close
+category: logic
+description: "Resource handle closed twice, risking errors or undefined behavior"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      def process_file(filepath):
+          f = open(filepath, 'r')
+          try:
+              data = f.read()
+              f.close()
+              return parse(data)
+          except Exception:
+              f.close()
+              raise
+          finally:
+              f.close()
+    bug_line_start: 5
+  typescript:
+    code: |
+      async function queryDatabase(sql: string): Promise<any[]> {
+          const conn = await pool.getConnection();
+          try {
+              const results = await conn.query(sql);
+              conn.release();
+              return results;
+          } catch (err) {
+              conn.release();
+              throw err;
+          } finally {
+              conn.release();
+          }
+      }
+    bug_line_start: 5
+  java:
+    code: |
+      public String readFile(String path) throws IOException {
+          FileInputStream fis = new FileInputStream(path);
+          try {
+              byte[] data = fis.readAllBytes();
+              fis.close();
+              return new String(data);
+          } catch (IOException e) {
+              fis.close();
+              throw e;
+          } finally {
+              fis.close();
+          }
+      }
+    bug_line_start: 5
+
+expected:
+  python:
+    must_detect: [double_close]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [double close, context manager, with statement, finally, resource management]
+  typescript:
+    must_detect: [double_close]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [double release, finally, resource management, connection pool, idempotent]
+  java:
+    must_detect: [double_close]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [double close, try-with-resources, finally, resource management, AutoCloseable]

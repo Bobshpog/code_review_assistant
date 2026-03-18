@@ -1,0 +1,46 @@
+id: style/missing_types
+category: style
+description: "No type annotations on function parameters or return values"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      def calculate_discount(price, rate):
+          discount = price * rate
+          final_price = price - discount
+          return final_price
+    bug_line_start: 1
+  typescript:
+    code: |
+      function calculateDiscount(price, rate) {
+          const discount = price * rate;
+          const finalPrice = price - discount;
+          return finalPrice;
+      }
+    bug_line_start: 1
+  java:
+    code: |
+      public Object calculateDiscount(Object price, Object rate) {
+          var discount = (double) price * (double) rate;
+          var finalPrice = (double) price - discount;
+          return finalPrice;
+      }
+    bug_line_start: 1
+
+expected:
+  python:
+    must_detect: [missing_types]
+    expected_category: style
+    expected_severity: info
+    keywords: [type annotation, type hint, typing, return type]
+  typescript:
+    must_detect: [missing_types]
+    expected_category: style
+    expected_severity: info
+    keywords: [type annotation, type, any, return type]
+  java:
+    must_detect: [missing_types]
+    expected_category: style
+    expected_severity: info
+    keywords: [type, Object, specific type, generic]

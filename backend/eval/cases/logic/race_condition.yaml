@@ -1,0 +1,67 @@
+id: logic/race_condition
+category: logic
+description: "Check-then-act pattern without synchronization causes race condition"
+difficulty: hard
+
+snippets:
+  python:
+    code: |
+      import threading
+
+      balance = 0
+
+      def withdraw(amount):
+          global balance
+          if balance >= amount:
+              balance -= amount
+              return True
+          return False
+
+      # Called from multiple threads without lock
+    bug_line_start: 7
+  typescript:
+    code: |
+      let availableTickets = 100;
+
+      async function purchaseTicket(userId: string): Promise<boolean> {
+          if (availableTickets > 0) {
+              await processPayment(userId);
+              availableTickets -= 1;
+              return true;
+          }
+          return false;
+      }
+    bug_line_start: 4
+  java:
+    code: |
+      public class Counter {
+          private int count = 0;
+
+          public void increment() {
+              if (count < Integer.MAX_VALUE) {
+                  count++;
+              }
+          }
+
+          public int getCount() {
+              return count;
+          }
+      }
+    bug_line_start: 5
+
+expected:
+  python:
+    must_detect: [race_condition]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [race condition, thread safety, lock, synchronization, check-then-act]
+  typescript:
+    must_detect: [race_condition]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [race condition, async, atomicity, check-then-act, concurrent]
+  java:
+    must_detect: [race_condition]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [race condition, synchronized, thread safety, atomic, volatile]

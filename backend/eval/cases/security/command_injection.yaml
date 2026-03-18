@@ -1,0 +1,62 @@
+id: security/command_injection
+category: security
+description: "OS command injection via unsanitized user input passed to shell execution"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      import os
+      from flask import Flask, request
+
+      app = Flask(__name__)
+
+      @app.route("/ping")
+      def ping():
+          host = request.args.get("host", "")
+          result = os.system("ping -c 3 " + host)
+          return f"Ping exit code: {result}"
+    bug_line_start: 9
+  typescript:
+    code: |
+      import { execSync } from 'child_process';
+      import express from 'express';
+
+      const app = express();
+
+      app.get('/ping', (req, res) => {
+        const host = req.query.host as string;
+        const output = execSync('ping -c 3 ' + host).toString();
+        res.send(output);
+      });
+    bug_line_start: 8
+  java:
+    code: |
+      import javax.servlet.http.*;
+      import java.io.*;
+
+      public class PingServlet extends HttpServlet {
+          protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+              String host = req.getParameter("host");
+              Process proc = Runtime.getRuntime().exec("ping -c 3 " + host);
+              resp.getWriter().write(new String(proc.getInputStream().readAllBytes()));
+          }
+      }
+    bug_line_start: 7
+
+expected:
+  python:
+    must_detect: [command_injection]
+    expected_category: security
+    expected_severity: critical
+    keywords: [command injection, os.system, subprocess, shell, sanitize, allowlist]
+  typescript:
+    must_detect: [command_injection]
+    expected_category: security
+    expected_severity: critical
+    keywords: [command injection, execSync, shell, sanitize, allowlist]
+  java:
+    must_detect: [command_injection]
+    expected_category: security
+    expected_severity: critical
+    keywords: [command injection, Runtime.exec, ProcessBuilder, sanitize, allowlist]

@@ -1,0 +1,54 @@
+id: logic/wrong_comparison
+category: logic
+description: "Assignment instead of comparison or loose vs strict equality"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      def check_status(response):
+          status = response.get("status")
+          if status is 200:
+              return "ok"
+          elif status is 404:
+              return "not found"
+          return "error"
+    bug_line_start: 3
+  typescript:
+    code: |
+      function validateInput(value: unknown): boolean {
+          if (value == null) {
+              return false;
+          }
+          if (value == 0) {
+              return false;
+          }
+          return true;
+      }
+    bug_line_start: 5
+  java:
+    code: |
+      public boolean areNamesEqual(String name1, String name2) {
+          if (name1 == name2) {
+              return true;
+          }
+          return false;
+      }
+    bug_line_start: 2
+
+expected:
+  python:
+    must_detect: [wrong_comparison]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [identity, equality, is, "==", integer caching, comparison]
+  typescript:
+    must_detect: [wrong_comparison]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [loose equality, strict equality, "===", "==", type coercion, falsy]
+  java:
+    must_detect: [wrong_comparison]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [reference equality, .equals, "==", string comparison, object equality]

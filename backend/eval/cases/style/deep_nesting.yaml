@@ -1,0 +1,75 @@
+id: style/deep_nesting
+category: style
+description: "Deeply nested control flow with 5+ levels of if/for nesting"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      def process_orders(orders):
+          for order in orders:
+              if order.is_active:
+                  for item in order.items:
+                      if item.in_stock:
+                          if item.quantity > 0:
+                              for warehouse in item.warehouses:
+                                  if warehouse.has_capacity:
+                                      ship(order, item, warehouse)
+    bug_line_start: 2
+  typescript:
+    code: |
+      function processOrders(orders: Order[]): void {
+          for (const order of orders) {
+              if (order.isActive) {
+                  for (const item of order.items) {
+                      if (item.inStock) {
+                          if (item.quantity > 0) {
+                              for (const wh of item.warehouses) {
+                                  if (wh.hasCapacity) {
+                                      ship(order, item, wh);
+                                  }
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+      }
+    bug_line_start: 2
+  java:
+    code: |
+      public void processOrders(List<Order> orders) {
+          for (Order order : orders) {
+              if (order.isActive()) {
+                  for (Item item : order.getItems()) {
+                      if (item.isInStock()) {
+                          if (item.getQuantity() > 0) {
+                              for (Warehouse wh : item.getWarehouses()) {
+                                  if (wh.hasCapacity()) {
+                                      ship(order, item, wh);
+                                  }
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+      }
+    bug_line_start: 2
+
+expected:
+  python:
+    must_detect: [deep_nesting]
+    expected_category: style
+    expected_severity: warning
+    keywords: [nesting, nested, extract, early return, guard clause, refactor]
+  typescript:
+    must_detect: [deep_nesting]
+    expected_category: style
+    expected_severity: warning
+    keywords: [nesting, nested, extract, early return, guard clause, refactor]
+  java:
+    must_detect: [deep_nesting]
+    expected_category: style
+    expected_severity: warning
+    keywords: [nesting, nested, extract, early return, guard clause, refactor]

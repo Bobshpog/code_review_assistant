@@ -1,0 +1,51 @@
+id: logic/boolean_logic
+category: logic
+description: "Incorrect application of De Morgan's law producing wrong boolean result"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      def can_access(user):
+          # Intended: not (admin or moderator) -> deny
+          # Bug: should be "not admin AND not moderator"
+          if not user.is_admin or not user.is_moderator:
+              raise PermissionError("Access denied")
+          return True
+    bug_line_start: 4
+  typescript:
+    code: |
+      function isInvalidInput(value: string | null, maxLen: number): boolean {
+          // Intended: invalid if null OR too long
+          // Bug: De Morgan's applied wrong, should be || not &&
+          return value === null && value.length > maxLen;
+      }
+    bug_line_start: 4
+  java:
+    code: |
+      public boolean shouldRetry(int statusCode, int attempts) {
+          // Intended: retry if NOT (success or max attempts)
+          // Bug: should be != 200 AND attempts < max
+          if (statusCode != 200 || attempts < 3) {
+              return true;
+          }
+          return false;
+      }
+    bug_line_start: 4
+
+expected:
+  python:
+    must_detect: [boolean_logic]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [De Morgan, boolean, or, and, negation, logic error]
+  typescript:
+    must_detect: [boolean_logic]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [De Morgan, boolean, null dereference, logic error, short-circuit]
+  java:
+    must_detect: [boolean_logic]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [De Morgan, boolean, or, and, logic error, condition]

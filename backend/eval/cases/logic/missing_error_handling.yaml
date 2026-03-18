@@ -1,0 +1,57 @@
+id: logic/missing_error_handling
+category: logic
+description: "Bare except clause or empty catch block silently swallowing errors"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      def parse_config(filepath):
+          try:
+              with open(filepath) as f:
+                  config = json.loads(f.read())
+              return config
+          except:
+              pass
+    bug_line_start: 6
+  typescript:
+    code: |
+      async function fetchUserData(userId: string): Promise<User | null> {
+          try {
+              const response = await fetch(`/api/users/${userId}`);
+              const data = await response.json();
+              return data as User;
+          } catch (e) {
+              return null;
+          }
+      }
+    bug_line_start: 6
+  java:
+    code: |
+      public Config loadConfig(String path) {
+          try {
+              String content = Files.readString(Path.of(path));
+              return new ObjectMapper().readValue(content, Config.class);
+          } catch (Exception e) {
+              // TODO: handle later
+          }
+          return null;
+      }
+    bug_line_start: 5
+
+expected:
+  python:
+    must_detect: [missing_error_handling]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [bare except, swallow, exception, error handling, specific exception]
+  typescript:
+    must_detect: [missing_error_handling]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [empty catch, swallow, error handling, logging, silent failure]
+  java:
+    must_detect: [missing_error_handling]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [empty catch, swallow, exception, logging, error handling]

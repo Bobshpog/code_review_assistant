@@ -1,0 +1,62 @@
+id: performance/unnecessary_alloc
+category: performance
+description: "Creating new objects inside a tight loop when they could be reused"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      import re
+
+      def validate_emails(emails):
+          valid = []
+          for email in emails:
+              pattern = re.compile(r'^[\w.-]+@[\w.-]+\.\w+$')
+              if pattern.match(email):
+                  valid.append(email)
+          return valid
+    bug_line_start: 6
+  typescript:
+    code: |
+      function validateEmails(emails: string[]): string[] {
+        const valid: string[] = [];
+        for (const email of emails) {
+          const pattern = new RegExp(/^[\w.-]+@[\w.-]+\.\w+$/);
+          if (pattern.test(email)) {
+            valid.push(email);
+          }
+        }
+        return valid;
+      }
+    bug_line_start: 4
+  java:
+    code: |
+      public List<String> validateEmails(List<String> emails) {
+          List<String> valid = new ArrayList<>();
+          for (String email : emails) {
+              Pattern pattern = Pattern.compile("^[\\w.-]+@[\\w.-]+\\.\\w+$");
+              Matcher matcher = pattern.matcher(email);
+              if (matcher.matches()) {
+                  valid.add(email);
+              }
+          }
+          return valid;
+      }
+    bug_line_start: 4
+
+expected:
+  python:
+    must_detect: [unnecessary_alloc]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [compile, outside, loop, reuse, hoist]
+  typescript:
+    must_detect: [unnecessary_alloc]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [outside, loop, reuse, hoist, constant]
+  java:
+    must_detect: [unnecessary_alloc]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [compile, outside, loop, reuse, hoist, constant]

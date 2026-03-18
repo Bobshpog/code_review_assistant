@@ -1,0 +1,58 @@
+id: logic/uninitialized_var
+category: logic
+description: "Variable used before it has been assigned a value"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      def classify_score(score):
+          if score >= 90:
+              grade = "A"
+          elif score >= 80:
+              grade = "B"
+          elif score >= 70:
+              grade = "C"
+          return grade
+    bug_line_start: 8
+  typescript:
+    code: |
+      function getDiscount(memberType: string): number {
+          let discount: number;
+          if (memberType === "premium") {
+              discount = 0.2;
+          } else if (memberType === "basic") {
+              discount = 0.1;
+          }
+          return discount;
+      }
+    bug_line_start: 8
+  java:
+    code: |
+      public double getRate(String plan) {
+          double rate;
+          if (plan.equals("annual")) {
+              rate = 9.99;
+          } else if (plan.equals("monthly")) {
+              rate = 14.99;
+          }
+          return rate;
+      }
+    bug_line_start: 8
+
+expected:
+  python:
+    must_detect: [uninitialized_var]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [uninitialized, UnboundLocalError, default value, assignment, variable]
+  typescript:
+    must_detect: [uninitialized_var]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [uninitialized, undefined, default value, assignment]
+  java:
+    must_detect: [uninitialized_var]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [uninitialized, variable, default value, compilation error, definite assignment]

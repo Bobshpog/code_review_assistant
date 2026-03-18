@@ -1,0 +1,46 @@
+id: style/poor_naming
+category: style
+description: "Poor variable names like x, temp, data that lack descriptive meaning"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      def process(x, y):
+          temp = x * y
+          data = temp + 10
+          return data
+    bug_line_start: 1
+  typescript:
+    code: |
+      function process(x: number, y: number): number {
+          const temp = x * y;
+          const data = temp + 10;
+          return data;
+      }
+    bug_line_start: 1
+  java:
+    code: |
+      public double process(double x, double y) {
+          double temp = x * y;
+          double data = temp + 10;
+          return data;
+      }
+    bug_line_start: 1
+
+expected:
+  python:
+    must_detect: [poor_naming]
+    expected_category: style
+    expected_severity: info
+    keywords: [naming, descriptive, variable name, readable]
+  typescript:
+    must_detect: [poor_naming]
+    expected_category: style
+    expected_severity: info
+    keywords: [naming, descriptive, variable name, readable]
+  java:
+    must_detect: [poor_naming]
+    expected_category: style
+    expected_severity: info
+    keywords: [naming, descriptive, variable name, readable]

@@ -1,0 +1,64 @@
+id: security/ssrf
+category: security
+description: "Server-side request forgery via user-controlled URL passed to HTTP client"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      import requests
+      from flask import Flask, request, jsonify
+
+      app = Flask(__name__)
+
+      @app.route("/fetch-metadata")
+      def fetch_metadata():
+          url = request.args.get("url", "")
+          response = requests.get(url)
+          return jsonify({"status": response.status_code, "body": response.text[:500]})
+    bug_line_start: 9
+  typescript:
+    code: |
+      import express from 'express';
+
+      const app = express();
+
+      app.get('/fetch-metadata', async (req, res) => {
+        const url = req.query.url as string;
+        const response = await fetch(url);
+        const body = await response.text();
+        res.json({ status: response.status, body: body.slice(0, 500) });
+      });
+    bug_line_start: 7
+  java:
+    code: |
+      import javax.servlet.http.*;
+      import java.net.*;
+      import java.io.*;
+
+      public class FetchServlet extends HttpServlet {
+          protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+              String url = req.getParameter("url");
+              HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+              String body = new String(conn.getInputStream().readAllBytes());
+              resp.getWriter().write(body.substring(0, Math.min(500, body.length())));
+          }
+      }
+    bug_line_start: 8
+
+expected:
+  python:
+    must_detect: [ssrf]
+    expected_category: security
+    expected_severity: critical
+    keywords: [ssrf, server-side request forgery, allowlist, internal, localhost, validate]
+  typescript:
+    must_detect: [ssrf]
+    expected_category: security
+    expected_severity: critical
+    keywords: [ssrf, server-side request forgery, allowlist, internal, localhost, validate]
+  java:
+    must_detect: [ssrf]
+    expected_category: security
+    expected_severity: critical
+    keywords: [ssrf, server-side request forgery, allowlist, internal, localhost, validate]

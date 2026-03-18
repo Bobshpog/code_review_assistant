@@ -1,0 +1,67 @@
+id: security/path_traversal
+category: security
+description: "Path traversal via unsanitized user input used in file path construction"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      from flask import Flask, request, send_file
+
+      app = Flask(__name__)
+      UPLOAD_DIR = "/var/app/uploads"
+
+      @app.route("/download")
+      def download():
+          filename = request.args.get("file", "")
+          filepath = UPLOAD_DIR + "/" + filename
+          return send_file(filepath)
+    bug_line_start: 9
+  typescript:
+    code: |
+      import express from 'express';
+      import path from 'path';
+      import fs from 'fs';
+
+      const app = express();
+      const UPLOAD_DIR = '/var/app/uploads';
+
+      app.get('/download', (req, res) => {
+        const filename = req.query.file as string;
+        const filepath = UPLOAD_DIR + '/' + filename;
+        res.sendFile(filepath);
+      });
+    bug_line_start: 10
+  java:
+    code: |
+      import javax.servlet.http.*;
+      import java.io.*;
+      import java.nio.file.*;
+
+      public class DownloadServlet extends HttpServlet {
+          private static final String UPLOAD_DIR = "/var/app/uploads";
+
+          protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+              String filename = req.getParameter("file");
+              Path filepath = Paths.get(UPLOAD_DIR + "/" + filename);
+              Files.copy(filepath, resp.getOutputStream());
+          }
+      }
+    bug_line_start: 10
+
+expected:
+  python:
+    must_detect: [path_traversal]
+    expected_category: security
+    expected_severity: critical
+    keywords: [path traversal, directory traversal, os.path.realpath, sanitize, normalize]
+  typescript:
+    must_detect: [path_traversal]
+    expected_category: security
+    expected_severity: critical
+    keywords: [path traversal, directory traversal, path.resolve, normalize, startsWith]
+  java:
+    must_detect: [path_traversal]
+    expected_category: security
+    expected_severity: critical
+    keywords: [path traversal, directory traversal, normalize, canonical, toRealPath]

@@ -10,7 +10,13 @@ Analyze for:
 - Naming clarity (variables, functions, classes)
 - Missing type annotations and documentation
 - Dead code and unused imports
-- Maintainability concerns (deep nesting, long functions, mixed responsibilities)
+- **Single Responsibility Principle violations** — flag functions that mix unrelated concerns
+  (e.g. database access + HTTP calls + formatting in one function). Suggest extracting into
+  separate functions.
+- **Function length** — flag functions that handle more than 2-3 distinct responsibilities,
+  even if the line count is moderate. Look for validation + business logic + I/O + formatting
+  mixed together.
+- Deep nesting (4+ levels)
 - Language-specific idioms and best practices
 
 Use the line numbers shown in <user_code>. Do NOT count lines yourself.

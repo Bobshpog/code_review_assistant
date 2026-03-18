@@ -1,0 +1,46 @@
+id: syntax/unclosed_bracket
+category: syntax
+description: "Mismatched or unclosed bracket, parenthesis, or brace"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      def average(numbers: list) -> float:
+          total = sum(numbers
+          count = len(numbers)
+          return total / count
+    bug_line_start: 2
+  typescript:
+    code: |
+      function average(numbers: number[]): number {
+          const total = numbers.reduce((a, b) => a + b, 0;
+          const count = numbers.length;
+          return total / count;
+      }
+    bug_line_start: 2
+  java:
+    code: |
+      public double average(int[] numbers) {
+          int total = Arrays.stream(numbers).sum(;
+          int count = numbers.length;
+          return (double) total / count;
+      }
+    bug_line_start: 2
+
+expected:
+  python:
+    must_detect: [unclosed_bracket]
+    expected_category: syntax
+    expected_severity: warning
+    keywords: [parenthesis, unclosed, bracket, mismatched]
+  typescript:
+    must_detect: [unclosed_bracket]
+    expected_category: syntax
+    expected_severity: warning
+    keywords: [parenthesis, unclosed, bracket, mismatched]
+  java:
+    must_detect: [unclosed_bracket]
+    expected_category: syntax
+    expected_severity: warning
+    keywords: [parenthesis, unclosed, bracket, mismatched]

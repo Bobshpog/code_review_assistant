@@ -1,0 +1,57 @@
+id: logic/dead_code_path
+category: logic
+description: "Return statement before reachable code making subsequent logic dead"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      def process_order(order):
+          total = sum(item.price for item in order.items)
+          return total
+          discount = calculate_discount(order.customer)
+          total -= discount
+          send_confirmation(order, total)
+    bug_line_start: 4
+  typescript:
+    code: |
+      function validateAndSave(data: FormData): boolean {
+          const isValid = validate(data);
+          return isValid;
+          if (isValid) {
+              save(data);
+              notifyUser("Saved successfully");
+          }
+          return false;
+      }
+    bug_line_start: 4
+  java:
+    code: |
+      public List<String> getActiveUsers(List<User> users) {
+          List<String> names = new ArrayList<>();
+          for (User user : users) {
+              if (user.isActive()) {
+                  names.add(user.getName());
+              }
+              return names;
+          }
+          return names;
+      }
+    bug_line_start: 7
+
+expected:
+  python:
+    must_detect: [dead_code_path]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [dead code, unreachable, return, discount, logic error]
+  typescript:
+    must_detect: [dead_code_path]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [dead code, unreachable, return, save, logic error]
+  java:
+    must_detect: [dead_code_path]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [early return, loop, unreachable, first iteration, logic error]

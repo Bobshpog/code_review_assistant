@@ -1,0 +1,72 @@
+id: security/open_redirect
+category: security
+description: "Open redirect via unvalidated user-supplied URL in redirect target"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      from flask import Flask, request, redirect
+
+      app = Flask(__name__)
+
+      @app.route("/login", methods=["POST"])
+      def login():
+          username = request.form.get("username")
+          password = request.form.get("password")
+          if authenticate(username, password):
+              next_url = request.args.get("next", "/dashboard")
+              return redirect(next_url)
+          return "Invalid credentials", 401
+    bug_line_start: 11
+  typescript:
+    code: |
+      import express from 'express';
+
+      const app = express();
+      app.use(express.urlencoded({ extended: true }));
+
+      app.post('/login', (req, res) => {
+        const { username, password } = req.body;
+        if (authenticate(username, password)) {
+          const next = req.query.next as string || '/dashboard';
+          return res.redirect(next);
+        }
+        res.status(401).send('Invalid credentials');
+      });
+    bug_line_start: 10
+  java:
+    code: |
+      import javax.servlet.http.*;
+
+      public class LoginServlet extends HttpServlet {
+          protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+              String username = req.getParameter("username");
+              String password = req.getParameter("password");
+              if (authenticate(username, password)) {
+                  String next = req.getParameter("next");
+                  if (next == null) next = "/dashboard";
+                  resp.sendRedirect(next);
+                  return;
+              }
+              resp.sendError(401, "Invalid credentials");
+          }
+      }
+    bug_line_start: 10
+
+expected:
+  python:
+    must_detect: [open_redirect]
+    expected_category: security
+    expected_severity: warning
+    keywords: [open redirect, validate, allowlist, relative url, domain, phishing]
+  typescript:
+    must_detect: [open_redirect]
+    expected_category: security
+    expected_severity: warning
+    keywords: [open redirect, validate, allowlist, relative url, domain, phishing]
+  java:
+    must_detect: [open_redirect]
+    expected_category: security
+    expected_severity: warning
+    keywords: [open redirect, validate, allowlist, relative url, domain, phishing]

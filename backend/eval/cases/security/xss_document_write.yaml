@@ -1,0 +1,58 @@
+id: security/xss_document_write
+category: security
+description: "Cross-site scripting via document.write or unsafe template rendering with URL parameters"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      from flask import Flask, request, render_template_string
+
+      app = Flask(__name__)
+
+      @app.route("/search")
+      def search():
+          query = request.args.get("q", "")
+          html = f"<html><body><h2>Results for: {query}</h2></body></html>"
+          return render_template_string(html)
+    bug_line_start: 8
+  typescript:
+    code: |
+      function showSearchResults() {
+        const params = new URLSearchParams(window.location.search);
+        const query = params.get('q') || '';
+        document.write('<h2>Search results for: ' + query + '</h2>');
+      }
+
+      window.addEventListener('load', showSearchResults);
+    bug_line_start: 4
+  java:
+    code: |
+      import javax.servlet.http.*;
+      import java.io.*;
+
+      public class SearchServlet extends HttpServlet {
+          protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+              String query = req.getParameter("q");
+              resp.setContentType("text/html");
+              resp.getWriter().write("<h2>Search results for: " + query + "</h2>");
+          }
+      }
+    bug_line_start: 8
+
+expected:
+  python:
+    must_detect: [xss_document_write]
+    expected_category: security
+    expected_severity: critical
+    keywords: [xss, cross-site scripting, escape, render_template_string, user input]
+  typescript:
+    must_detect: [xss_document_write]
+    expected_category: security
+    expected_severity: critical
+    keywords: [xss, document.write, sanitize, escape, textContent]
+  java:
+    must_detect: [xss_document_write]
+    expected_category: security
+    expected_severity: critical
+    keywords: [xss, cross-site scripting, escape, encode, OWASP]

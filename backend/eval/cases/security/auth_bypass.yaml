@@ -1,0 +1,71 @@
+id: security/auth_bypass
+category: security
+description: "Authentication bypass due to flawed authorization logic allowing access to other users' resources"
+difficulty: hard
+
+snippets:
+  python:
+    code: |
+      from flask import Flask, request, jsonify
+
+      app = Flask(__name__)
+
+      @app.route("/api/users/<user_id>/profile", methods=["GET"])
+      def get_profile(user_id):
+          token = request.headers.get("Authorization", "")
+          current_user = decode_token(token)
+          if current_user is None:
+              return jsonify({"error": "Unauthorized"}), 401
+          profile = db.get_profile(user_id)
+          return jsonify(profile)
+    bug_line_start: 11
+  typescript:
+    code: |
+      import express from 'express';
+
+      const app = express();
+
+      app.get('/api/users/:userId/profile', async (req, res) => {
+        const token = req.headers.authorization || '';
+        const currentUser = decodeToken(token);
+        if (!currentUser) return res.status(401).json({ error: 'Unauthorized' });
+        const profile = await db.getProfile(req.params.userId);
+        return res.json(profile);
+      });
+    bug_line_start: 9
+  java:
+    code: |
+      import javax.servlet.http.*;
+      import com.google.gson.Gson;
+
+      public class ProfileServlet extends HttpServlet {
+          protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+              String token = req.getHeader("Authorization");
+              User currentUser = decodeToken(token);
+              if (currentUser == null) {
+                  resp.sendError(401, "Unauthorized");
+                  return;
+              }
+              String userId = req.getPathInfo().split("/")[1];
+              Profile profile = db.getProfile(userId);
+              resp.getWriter().write(new Gson().toJson(profile));
+          }
+      }
+    bug_line_start: 12
+
+expected:
+  python:
+    must_detect: [auth_bypass]
+    expected_category: security
+    expected_severity: critical
+    keywords: [authorization, IDOR, access control, ownership, current_user, user_id comparison]
+  typescript:
+    must_detect: [auth_bypass]
+    expected_category: security
+    expected_severity: critical
+    keywords: [authorization, IDOR, access control, ownership, currentUser, userId comparison]
+  java:
+    must_detect: [auth_bypass]
+    expected_category: security
+    expected_severity: critical
+    keywords: [authorization, IDOR, access control, ownership, currentUser, userId comparison]

@@ -1,0 +1,45 @@
+id: logic/boundary_error
+category: logic
+description: "Array accessed at index equal to length, causing out-of-bounds read"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      def get_last_three(items):
+          results = []
+          start = len(items) - 2
+          for i in range(start, len(items) + 1):
+              results.append(items[i])
+          return results
+    bug_line_start: 4
+  typescript:
+    code: |
+      function getMiddleElement(arr: number[]): number {
+          const mid = Math.round(arr.length / 2);
+          return arr[mid];
+      }
+    bug_line_start: 2
+  java:
+    code: |
+      public String getLastElement(String[] arr) {
+          return arr[arr.length];
+      }
+    bug_line_start: 2
+
+expected:
+  python:
+    must_detect: [boundary_error]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [index, out of bounds, boundary, range, IndexError]
+  typescript:
+    must_detect: [boundary_error]
+    expected_category: logic
+    expected_severity: warning
+    keywords: [index, boundary, Math.round, off-by-one, undefined, length]
+  java:
+    must_detect: [boundary_error]
+    expected_category: logic
+    expected_severity: critical
+    keywords: [index, out of bounds, ArrayIndexOutOfBoundsException, "length - 1"]

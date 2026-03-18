@@ -1,0 +1,67 @@
+id: performance/excessive_logging
+category: performance
+description: "Debug-level logging inside a tight loop causing excessive I/O"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      import logging
+
+      logger = logging.getLogger(__name__)
+
+      def process_events(events):
+          results = []
+          for event in events:
+              logger.debug(f"Processing event: {event}")
+              result = transform(event)
+              logger.debug(f"Transform result: {result}")
+              results.append(result)
+          logger.info(f"Processed {len(results)} events")
+          return results
+    bug_line_start: 8
+  typescript:
+    code: |
+      function processEvents(events: Event[]): Result[] {
+        const results: Result[] = [];
+        for (const event of events) {
+          console.log(`Processing event: ${JSON.stringify(event)}`);
+          const result = transform(event);
+          console.log(`Transform result: ${JSON.stringify(result)}`);
+          results.push(result);
+        }
+        console.log(`Processed ${results.length} events`);
+        return results;
+      }
+    bug_line_start: 4
+  java:
+    code: |
+      public List<Result> processEvents(List<Event> events) {
+          List<Result> results = new ArrayList<>();
+          for (Event event : events) {
+              logger.debug("Processing event: " + event.toString());
+              Result result = transform(event);
+              logger.debug("Transform result: " + result.toString());
+              results.add(result);
+          }
+          logger.info("Processed " + results.size() + " events");
+          return results;
+      }
+    bug_line_start: 4
+
+expected:
+  python:
+    must_detect: [excessive_logging]
+    expected_category: performance
+    expected_severity: info
+    keywords: [debug, loop, log level, isEnabledFor, sampling, remove]
+  typescript:
+    must_detect: [excessive_logging]
+    expected_category: performance
+    expected_severity: info
+    keywords: [console.log, loop, debug, remove, sampling, production]
+  java:
+    must_detect: [excessive_logging]
+    expected_category: performance
+    expected_severity: info
+    keywords: [isDebugEnabled, loop, lazy, log level, string concatenation, parameterized]

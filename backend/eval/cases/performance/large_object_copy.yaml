@@ -1,0 +1,83 @@
+id: performance/large_object_copy
+category: performance
+description: "Deep copying a large object when a shallow copy or reference would suffice"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      import copy
+
+      def update_user_settings(users_db, user_id, new_theme):
+          user = users_db[user_id]
+          snapshot = copy.deepcopy(user)
+          snapshot["settings"]["theme"] = new_theme
+          users_db[user_id] = snapshot
+          return snapshot
+
+      def process_batch(records):
+          results = []
+          for record in records:
+              working = copy.deepcopy(record)
+              working["status"] = "processed"
+              results.append(working)
+          return results
+    bug_line_start: 5
+  typescript:
+    code: |
+      interface User {
+        id: string;
+        name: string;
+        settings: Record<string, unknown>;
+        history: Array<Record<string, unknown>>;
+      }
+
+      function updateUserTheme(user: User, newTheme: string): User {
+        const snapshot = JSON.parse(JSON.stringify(user));
+        snapshot.settings.theme = newTheme;
+        return snapshot;
+      }
+
+      function processBatch(records: User[]): User[] {
+        return records.map(record => {
+          const copy = JSON.parse(JSON.stringify(record));
+          copy.settings.status = "processed";
+          return copy;
+        });
+      }
+    bug_line_start: 9
+  java:
+    code: |
+      public User updateUserTheme(User user, String newTheme) {
+          User snapshot = SerializationUtils.clone(user);
+          snapshot.getSettings().setTheme(newTheme);
+          return snapshot;
+      }
+
+      public List<User> processBatch(List<User> records) {
+          List<User> results = new ArrayList<>();
+          for (User record : records) {
+              User copy = SerializationUtils.clone(record);
+              copy.getSettings().setStatus("processed");
+              results.add(copy);
+          }
+          return results;
+      }
+    bug_line_start: 2
+
+expected:
+  python:
+    must_detect: [large_object_copy]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [shallow, copy, spread, unnecessary, deep]
+  typescript:
+    must_detect: [large_object_copy]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [spread, structuredClone, shallow, unnecessary, deep]
+  java:
+    must_detect: [large_object_copy]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [shallow, copy constructor, unnecessary, deep, clone]

@@ -1,0 +1,56 @@
+id: style/magic_numbers
+category: style
+description: "Magic numbers used directly in conditionals without named constants"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      def check_eligibility(age, score):
+          if age > 18 and score >= 42:
+              discount = score * 0.15
+              if discount > 99.99:
+                  return True
+          return False
+    bug_line_start: 2
+  typescript:
+    code: |
+      function checkEligibility(age: number, score: number): boolean {
+          if (age > 18 && score >= 42) {
+              const discount = score * 0.15;
+              if (discount > 99.99) {
+                  return true;
+              }
+          }
+          return false;
+      }
+    bug_line_start: 2
+  java:
+    code: |
+      public boolean checkEligibility(int age, int score) {
+          if (age > 18 && score >= 42) {
+              double discount = score * 0.15;
+              if (discount > 99.99) {
+                  return true;
+              }
+          }
+          return false;
+      }
+    bug_line_start: 2
+
+expected:
+  python:
+    must_detect: [magic_numbers]
+    expected_category: style
+    expected_severity: info
+    keywords: [magic number, constant, named constant, readability]
+  typescript:
+    must_detect: [magic_numbers]
+    expected_category: style
+    expected_severity: info
+    keywords: [magic number, constant, named constant, readability]
+  java:
+    must_detect: [magic_numbers]
+    expected_category: style
+    expected_severity: info
+    keywords: [magic number, constant, named constant, readability]

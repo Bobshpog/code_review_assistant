@@ -1,0 +1,58 @@
+id: style/unused_imports
+category: style
+description: "Imported module or symbol that is never used in the file"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      import os
+      import json
+      import sys
+      from datetime import datetime
+
+      def read_config(path: str) -> dict:
+          with open(path) as f:
+              return json.load(f)
+    bug_line_start: 1
+  typescript:
+    code: |
+      import fs from 'fs';
+      import path from 'path';
+      import { Logger } from './logger';
+
+      export function readConfig(filePath: string): object {
+          const raw = fs.readFileSync(filePath, 'utf-8');
+          return JSON.parse(raw);
+      }
+    bug_line_start: 2
+  java:
+    code: |
+      import java.util.List;
+      import java.util.Map;
+      import java.util.Set;
+      import java.io.IOException;
+
+      public class ConfigReader {
+          public Map<String, String> readConfig(String path) throws IOException {
+              return Map.of("key", "value");
+          }
+      }
+    bug_line_start: 1
+
+expected:
+  python:
+    must_detect: [unused_imports]
+    expected_category: style
+    expected_severity: info
+    keywords: [unused, import, remove, dead code]
+  typescript:
+    must_detect: [unused_imports]
+    expected_category: style
+    expected_severity: info
+    keywords: [unused, import, remove, dead code]
+  java:
+    must_detect: [unused_imports]
+    expected_category: style
+    expected_severity: info
+    keywords: [unused, import, remove, dead code]

@@ -1,0 +1,60 @@
+id: security/sql_injection
+category: security
+description: "SQL injection via string concatenation in query construction"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      import sqlite3
+
+      def get_user(username):
+          conn = sqlite3.connect("app.db")
+          cursor = conn.cursor()
+          query = "SELECT * FROM users WHERE username = '" + username + "'"
+          cursor.execute(query)
+          return cursor.fetchone()
+    bug_line_start: 6
+  typescript:
+    code: |
+      import { Pool } from 'pg';
+
+      const pool = new Pool();
+
+      async function getUser(username: string) {
+        const query = "SELECT * FROM users WHERE username = '" + username + "'";
+        const result = await pool.query(query);
+        return result.rows[0];
+      }
+    bug_line_start: 6
+  java:
+    code: |
+      import java.sql.*;
+
+      public class UserDAO {
+          public User getUser(String username) throws SQLException {
+              Connection conn = DriverManager.getConnection(DB_URL);
+              Statement stmt = conn.createStatement();
+              String query = "SELECT * FROM users WHERE username = '" + username + "'";
+              ResultSet rs = stmt.executeQuery(query);
+              return mapUser(rs);
+          }
+      }
+    bug_line_start: 7
+
+expected:
+  python:
+    must_detect: [sql_injection]
+    expected_category: security
+    expected_severity: critical
+    keywords: [parameterized, prepared statement, sql injection, binding]
+  typescript:
+    must_detect: [sql_injection]
+    expected_category: security
+    expected_severity: critical
+    keywords: [parameterized, prepared statement, sql injection, binding]
+  java:
+    must_detect: [sql_injection]
+    expected_category: security
+    expected_severity: critical
+    keywords: [PreparedStatement, parameterized, sql injection, binding]

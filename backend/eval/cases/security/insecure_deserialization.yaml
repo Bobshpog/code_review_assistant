@@ -1,0 +1,63 @@
+id: security/insecure_deserialization
+category: security
+description: "Insecure deserialization of untrusted data allowing arbitrary code execution"
+difficulty: medium
+
+snippets:
+  python:
+    code: |
+      import pickle
+      from flask import Flask, request
+
+      app = Flask(__name__)
+
+      @app.route("/load-session", methods=["POST"])
+      def load_session():
+          session_data = request.get_data()
+          session = pickle.loads(session_data)
+          return {"user": session.get("user"), "role": session.get("role")}
+    bug_line_start: 9
+  typescript:
+    code: |
+      import express from 'express';
+      import { serialize, deserialize } from 'node-serialize';
+
+      const app = express();
+      app.use(express.text());
+
+      app.post('/load-session', (req, res) => {
+        const sessionData = req.body;
+        const session = deserialize(sessionData);
+        res.json({ user: session.user, role: session.role });
+      });
+    bug_line_start: 9
+  java:
+    code: |
+      import javax.servlet.http.*;
+      import java.io.*;
+
+      public class SessionServlet extends HttpServlet {
+          protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+              ObjectInputStream ois = new ObjectInputStream(req.getInputStream());
+              Object session = ois.readObject();
+              resp.getWriter().write(session.toString());
+          }
+      }
+    bug_line_start: 6
+
+expected:
+  python:
+    must_detect: [insecure_deserialization]
+    expected_category: security
+    expected_severity: critical
+    keywords: [pickle, deserialization, untrusted, arbitrary code, json, safe]
+  typescript:
+    must_detect: [insecure_deserialization]
+    expected_category: security
+    expected_severity: critical
+    keywords: [deserialize, untrusted, arbitrary code, json, safe]
+  java:
+    must_detect: [insecure_deserialization]
+    expected_category: security
+    expected_severity: critical
+    keywords: [ObjectInputStream, deserialization, untrusted, allowlist, ObjectInputFilter]

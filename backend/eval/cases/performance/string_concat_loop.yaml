@@ -1,0 +1,62 @@
+id: performance/string_concat_loop
+category: performance
+description: "Building a string with += concatenation inside a loop"
+difficulty: easy
+
+snippets:
+  python:
+    code: |
+      def build_csv(rows):
+          output = ""
+          for row in rows:
+              line = ""
+              for value in row:
+                  line += str(value) + ","
+              output += line.rstrip(",") + "\n"
+          return output
+    bug_line_start: 2
+  typescript:
+    code: |
+      function buildCsv(rows: string[][]): string {
+        let output = "";
+        for (const row of rows) {
+          let line = "";
+          for (const value of row) {
+            line += value + ",";
+          }
+          output += line.slice(0, -1) + "\n";
+        }
+        return output;
+      }
+    bug_line_start: 2
+  java:
+    code: |
+      public String buildCsv(List<List<String>> rows) {
+          String output = "";
+          for (List<String> row : rows) {
+              String line = "";
+              for (String value : row) {
+                  line += value + ",";
+              }
+              output += line.substring(0, line.length() - 1) + "\n";
+          }
+          return output;
+      }
+    bug_line_start: 2
+
+expected:
+  python:
+    must_detect: [string_concat_loop]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [join, list, append, str.join]
+  typescript:
+    must_detect: [string_concat_loop]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [join, array, push]
+  java:
+    must_detect: [string_concat_loop]
+    expected_category: performance
+    expected_severity: warning
+    keywords: [StringBuilder, append, join]
