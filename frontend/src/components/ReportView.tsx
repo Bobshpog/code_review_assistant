@@ -132,6 +132,9 @@ export function ReportView({ report, findings, onLineClick }: ReportViewProps) {
     grouped[cat].push(issue);
   }
 
+  const criticalCount = report.issues.filter((i) => i.severity === "critical").length;
+  const warningCount = report.issues.filter((i) => i.severity === "warning").length;
+
   return (
     <div>
       {/* Coverage warning */}
@@ -141,6 +144,58 @@ export function ReportView({ report, findings, onLineClick }: ReportViewProps) {
           Some findings were added back after AI grouping missed them.
         </div>
       )}
+
+      {/* Executive summary */}
+      <div className="mb-5 p-4 bg-white border border-gray-200 rounded-lg">
+        <h3 className="text-sm font-semibold text-gray-700 mb-2">Executive Summary</h3>
+        <p className="text-sm text-gray-600 mb-3">
+          Identified <strong>{report.issues.length} distinct issues</strong> across the submitted code.
+        </p>
+
+        {criticalCount > 0 && (
+          <div className="mb-3 p-2 bg-red-50 border border-red-200 rounded text-sm text-red-700">
+            ⚠️ <strong>{criticalCount} critical issue{criticalCount > 1 ? "s" : ""}</strong> require immediate attention.
+          </div>
+        )}
+
+        {/* Category breakdown */}
+        <div className="flex gap-3 mb-3">
+          {CATEGORY_ORDER.map((cat) => {
+            const issues = grouped[cat];
+            if (!issues || issues.length === 0) return null;
+            const worst = issues.some((i) => i.severity === "critical") ? "border-red-300 bg-red-50" :
+              issues.some((i) => i.severity === "warning") ? "border-yellow-300 bg-yellow-50" :
+              "border-blue-300 bg-blue-50";
+            return (
+              <div key={cat} className={`flex-1 px-2 py-1.5 rounded border text-center ${worst}`}>
+                <div className="text-lg font-bold">{issues.length}</div>
+                <div className="text-[10px] text-gray-500">{CATEGORY_LABELS[cat]}</div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Top issues */}
+        {(criticalCount > 0 || warningCount > 0) && (
+          <div>
+            <p className="text-xs font-medium text-gray-500 mb-1">Key issues:</p>
+            <ul className="text-sm text-gray-600 space-y-1">
+              {report.issues
+                .filter((i) => i.severity === "critical" || i.severity === "warning")
+                .slice(0, 5)
+                .map((issue, idx) => (
+                  <li key={idx} className="flex items-start gap-1.5">
+                    <span className="shrink-0">{issue.severity === "critical" ? "🔴" : "🟡"}</span>
+                    <span>
+                      <strong>{issue.title}</strong>
+                      {issue.line_start && <span className="text-gray-400"> (line {issue.line_start})</span>}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          </div>
+        )}
+      </div>
 
       {/* Grouped issues by category */}
       {CATEGORY_ORDER.map((cat) => {

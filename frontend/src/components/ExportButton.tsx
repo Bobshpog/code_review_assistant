@@ -65,13 +65,52 @@ function generateMarkdown(
 
   // Use AI-grouped report if available, otherwise fall back to raw findings
   if (report && report.issues.length > 0) {
-    lines.push("## Issues", "");
-
+    // Group for both exec summary and detail sections
     const grouped: Record<string, ReportIssue[]> = {};
     for (const issue of report.issues) {
       if (!grouped[issue.category]) grouped[issue.category] = [];
       grouped[issue.category].push(issue);
     }
+
+    // Executive summary
+    const criticalCount = report.issues.filter((i) => i.severity === "critical").length;
+
+    lines.push("## Executive Summary", "");
+    lines.push(`This review identified **${report.issues.length} distinct issues** across the submitted ${capitalize(language)} code.`);
+    lines.push("");
+
+    if (criticalCount > 0) {
+      lines.push(`> ⚠️ **${criticalCount} critical issue${criticalCount > 1 ? "s" : ""} require immediate attention.**`);
+      lines.push("");
+    }
+
+    lines.push("| Category | Issues | Severity |");
+    lines.push("|----------|--------|----------|");
+    for (const cat of CATEGORY_ORDER) {
+      const issues = grouped[cat];
+      if (!issues || issues.length === 0) continue;
+      const severities = issues.map((i) => i.severity);
+      const worst = severities.includes("critical") ? "🔴 Critical" : severities.includes("warning") ? "🟡 Warning" : "🔵 Info";
+      lines.push(`| ${CATEGORY_LABELS[cat] || capitalize(cat)} | ${issues.length} | ${worst} |`);
+    }
+    lines.push("");
+
+    // Top issues (critical + warning, up to 5)
+    const topIssues = report.issues
+      .filter((i) => i.severity === "critical" || i.severity === "warning")
+      .slice(0, 5);
+    if (topIssues.length > 0) {
+      lines.push("**Key issues to address:**", "");
+      for (const issue of topIssues) {
+        const lineRef = issue.line_start ? ` (line ${issue.line_start})` : "";
+        const icon = issue.severity === "critical" ? "🔴" : "🟡";
+        lines.push(`${icon} **${escMd(issue.title)}**${lineRef} — ${escMd(issue.suggestion).split(".")[0]}.`);
+      }
+      lines.push("");
+    }
+
+    // Detail sections
+    lines.push("## Detailed Findings", "");
 
     for (const cat of CATEGORY_ORDER) {
       const issues = grouped[cat];
