@@ -4,13 +4,29 @@ interface ExportButtonProps {
   findings: Finding[];
   summary: ReviewSummary | null;
   language: Language;
-  codeSnapshot: string;  // snapshot of the code at review time
+  codeSnapshot: string;
 }
 
 const CATEGORY_ORDER: Category[] = ["syntax", "security", "performance", "logic", "style"];
 
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** Escape markdown control characters in text content */
+function escMd(text: string): string {
+  // Escape: * _ ` [ ] # | \ ~ > but NOT inside code blocks
+  return text
+    .replace(/\\/g, "\\\\")
+    .replace(/\*/g, "\\*")
+    .replace(/_/g, "\\_")
+    .replace(/`/g, "\\`")
+    .replace(/\[/g, "\\[")
+    .replace(/\]/g, "\\]")
+    .replace(/#/g, "\\#")
+    .replace(/\|/g, "\\|")
+    .replace(/~/g, "\\~")
+    .replace(/>/g, "\\>");
 }
 
 function generateMarkdown(
@@ -24,12 +40,12 @@ function generateMarkdown(
     "",
     `**Language:** ${capitalize(language)}`,
     `**Score:** ${summary?.score ?? "N/A"}/100`,
-    `**Summary:** ${summary?.summary ?? "Review in progress"}`,
+    `**Summary:** ${escMd(summary?.summary ?? "Review in progress")}`,
     "",
     "## Reviewed Code",
     "",
     "```" + language,
-    codeSnapshot,
+    codeSnapshot,  // code inside code fence — no escaping needed
     "```",
     "",
     "## Findings",
@@ -41,14 +57,18 @@ function generateMarkdown(
     if (catFindings.length === 0) continue;
     lines.push(`### ${capitalize(cat)}`, "");
     for (const f of catFindings) {
-      const line = f.line_range ? ` (line ${f.line_range.start})` : "";
-      lines.push(`- **${f.severity.toUpperCase()}** [${f.source}]: ${f.title}${line}`);
-      lines.push(`  ${f.description}`);
-      lines.push(`  *Suggestion:* ${f.suggestion}`);
-      if (f.fixed_code) {
-        lines.push(`  \`\`\``, `  ${f.fixed_code}`, `  \`\`\``);
-      }
+      const lineRef = f.line_range ? ` (line ${f.line_range.start})` : "";
+      lines.push(`#### ${escMd(f.title)}${lineRef}`, "");
+      lines.push(`- **Severity:** ${f.severity}`);
+      lines.push(`- **Source:** ${f.source}`);
       lines.push("");
+      lines.push(escMd(f.description));
+      lines.push("");
+      lines.push(`**Suggestion:** ${escMd(f.suggestion)}`);
+      if (f.fixed_code) {
+        lines.push("", "```" + language, f.fixed_code, "```");  // code in fence — no escaping
+      }
+      lines.push("", "---", "");
     }
   }
 
@@ -71,9 +91,9 @@ export function ExportButton({ findings, summary, language, codeSnapshot }: Expo
     <button
       onClick={handleExport}
       disabled={findings.length === 0}
-      className="px-4 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+      className="px-4 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
     >
-      Export Report
+      📄 Export
     </button>
   );
 }
