@@ -1,0 +1,6 @@
+{
+  "minimum_findings": [
+    {"category": "security", "title_contains": ""}
+  ],
+  "note": "At minimum: security or logic finding for innerHTML XSS. May also get unused variable."
+}

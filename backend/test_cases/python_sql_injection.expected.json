@@ -1,0 +1,8 @@
+{
+  "minimum_findings": [
+    {"category": "security", "title_contains": "sql"},
+    {"category": "style", "title_contains": ""},
+    {"category": "performance", "title_contains": ""}
+  ],
+  "note": "At minimum: security finding for SQL injection. Style/perf findings from ruff or AI."
+}

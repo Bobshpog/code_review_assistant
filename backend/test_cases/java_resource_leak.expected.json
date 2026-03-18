@@ -1,0 +1,6 @@
+{
+  "minimum_findings": [
+    {"category": "performance", "title_contains": ""}
+  ],
+  "note": "At minimum: performance or logic finding for unclosed stream. May flag raw types or broad exception."
+}
