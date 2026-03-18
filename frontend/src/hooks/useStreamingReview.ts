@@ -100,7 +100,7 @@ export function useStreamingReview() {
               }
               break;
             case "summary":
-              setSummary({ summary: event.summary, score: event.score });
+              setSummary({ summary: event.summary });
               break;
             case "report":
               setReport({ issues: event.issues, coverage: event.coverage });

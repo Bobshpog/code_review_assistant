@@ -25,7 +25,6 @@ export interface Finding {
 
 export interface ReviewSummary {
   summary: string;
-  score: number;
 }
 
 // AI-aggregated report issue (grouped findings)
@@ -46,6 +45,6 @@ export type SSEEvent =
   | { type: "finding"; finding: Finding }
   | { type: "agent_start"; agent: string }
   | { type: "agent_complete"; agent: string; finding_count: number; error?: string }
-  | { type: "summary"; summary: string; score: number }
+  | { type: "summary"; summary: string }
   | { type: "report"; issues: ReportIssue[]; coverage: number }
   | { type: "error"; error: string; detail?: string };

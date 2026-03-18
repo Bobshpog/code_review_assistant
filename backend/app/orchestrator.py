@@ -93,12 +93,11 @@ async def run_review(
     if await request.is_disconnected():
         return
 
-    # Post-processing: deterministic score + summary
+    # Post-processing: deterministic dedup + summary
     result = post_process(all_findings)
-    yield sse(SummaryEvent(summary=result.summary, score=result.score))
+    yield sse(SummaryEvent(summary=result.summary))
 
     # Report aggregation: AI groups related findings
-    # Runs after summary so the user sees the score immediately
     yield sse(AgentStartEvent(agent="report"))
     report = await aggregate_findings(all_findings, timeout=config.agent_timeout_seconds)
     if report.coverage < 1.0:

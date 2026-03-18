@@ -125,4 +125,3 @@ def test_smoke_python_ends_with_summary(python_code):
     assert any(e["type"] == "summary" for e in events)
     assert any(e["type"] == "report" for e in events)
     summary = next(e for e in events if e["type"] == "summary")
-    assert "score" in summary

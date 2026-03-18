@@ -109,10 +109,9 @@ def test_finding_event_json():
     assert '"category":"security"' in data
 
 def test_summary_event_json():
-    event = SummaryEvent(summary="Found 3 issues", score=65)
+    event = SummaryEvent(summary="Found 3 issues")
     data = event.model_dump_json()
     assert '"type":"summary"' in data
-    assert '"score":65' in data
 
 def test_tools_complete_event():
     event = ToolsCompleteEvent(finding_count=5, error_count=1)
@@ -120,6 +119,5 @@ def test_tools_complete_event():
 
 def test_review_summary():
     findings = [_make_finding("f1"), _make_finding("f2")]
-    summary = ReviewSummary(summary="2 issues found", score=70, findings=findings)
+    summary = ReviewSummary(summary="2 issues found", findings=findings)
     assert len(summary.findings) == 2
-    assert summary.score == 70

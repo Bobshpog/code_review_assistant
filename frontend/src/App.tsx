@@ -50,7 +50,7 @@ function App() {
           <LanguageSelect value={language} onChange={setLanguage} disabled={isReviewing} />
           <ReviewButton onClick={handleReview} phase={phase} disabled={!code.trim()} />
           {findings.length > 0 && (
-            <ExportButton findings={findings} summary={summary} language={language} codeSnapshot={codeSnapshot} />
+            <ExportButton findings={findings} report={report} summary={summary} language={language} codeSnapshot={codeSnapshot} />
           )}
         </div>
       </header>
@@ -77,7 +77,7 @@ function App() {
 
           {hasResults && (
             <>
-              {/* Status + Score section */}
+              {/* Status section */}
               <div className="p-4 pb-2 shrink-0 border-b border-gray-100 bg-white">
                 <ReviewStatus
                   phase={phase}

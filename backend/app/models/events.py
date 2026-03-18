@@ -28,7 +28,6 @@ class AgentCompleteEvent(BaseModel):
 class SummaryEvent(BaseModel):
     type: Literal[SSEEventType.SUMMARY] = SSEEventType.SUMMARY
     summary: str
-    score: int = Field(ge=0, le=100)
 
 class ReportIssue(BaseModel):
     title: str
