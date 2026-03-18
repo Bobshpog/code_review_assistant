@@ -48,9 +48,9 @@ MOCK_QUALITY_RESPONSE = json.dumps([
 ])
 
 
-def _mock_response(text: str):
+def _make_litellm_response(text: str):
     mock = MagicMock()
-    mock.content = [MagicMock(text=text)]
+    mock.choices = [MagicMock(message=MagicMock(content=text))]
     return mock
 
 
@@ -74,16 +74,13 @@ def test_smoke_python_produces_findings(python_code):
     """Submit the PDF example and verify structured findings are returned."""
     call_count = 0
 
-    async def mock_create(**kwargs):
+    async def mock_acompletion(**kwargs):
         nonlocal call_count
         call_count += 1
         responses = [MOCK_SECURITY_RESPONSE, MOCK_PERF_RESPONSE, MOCK_QUALITY_RESPONSE]
-        return _mock_response(responses[(call_count - 1) % 3])
+        return _make_litellm_response(responses[(call_count - 1) % 3])
 
-    mock_client = AsyncMock()
-    mock_client.messages.create = mock_create
-
-    with patch("app.agents.ai_service.get_client", return_value=mock_client):
+    with patch("litellm.acompletion", new_callable=AsyncMock, side_effect=mock_acompletion):
         response = client.post("/api/review", json={"code": python_code, "language": "python"})
 
     assert response.status_code == 200
@@ -102,16 +99,13 @@ def test_smoke_python_findings_have_suggestions(python_code):
     """Every finding must have a non-empty suggestion (AI-5)."""
     call_count = 0
 
-    async def mock_create(**kwargs):
+    async def mock_acompletion(**kwargs):
         nonlocal call_count
         call_count += 1
         responses = [MOCK_SECURITY_RESPONSE, MOCK_PERF_RESPONSE, MOCK_QUALITY_RESPONSE]
-        return _mock_response(responses[(call_count - 1) % 3])
+        return _make_litellm_response(responses[(call_count - 1) % 3])
 
-    mock_client = AsyncMock()
-    mock_client.messages.create = mock_create
-
-    with patch("app.agents.ai_service.get_client", return_value=mock_client):
+    with patch("litellm.acompletion", new_callable=AsyncMock, side_effect=mock_acompletion):
         response = client.post("/api/review", json={"code": python_code, "language": "python"})
 
     events = _parse_sse(response.text)
@@ -124,17 +118,7 @@ def test_smoke_python_findings_have_suggestions(python_code):
 
 def test_smoke_python_ends_with_summary(python_code):
     """Pipeline must end with a summary event."""
-    call_count = 0
-
-    async def mock_create(**kwargs):
-        nonlocal call_count
-        call_count += 1
-        return _mock_response("[]")
-
-    mock_client = AsyncMock()
-    mock_client.messages.create = mock_create
-
-    with patch("app.agents.ai_service.get_client", return_value=mock_client):
+    with patch("litellm.acompletion", new_callable=AsyncMock, return_value=_make_litellm_response("[]")):
         response = client.post("/api/review", json={"code": python_code, "language": "python"})
 
     events = _parse_sse(response.text)

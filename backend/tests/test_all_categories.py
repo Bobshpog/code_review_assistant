@@ -7,9 +7,9 @@ from app.main import app
 client = TestClient(app)
 
 
-def _mock_response(text: str):
+def _make_litellm_response(text: str):
     mock = MagicMock()
-    mock.content = [MagicMock(text=text)]
+    mock.choices = [MagicMock(message=MagicMock(content=text))]
     return mock
 
 
@@ -28,10 +28,7 @@ MOCK_AI_FINDINGS = json.dumps([
 
 def test_all_four_categories_present():
     """Across a review, all 4 feedback categories must be represented (FC-1 through FC-4)."""
-    mock_client = AsyncMock()
-    mock_client.messages.create = AsyncMock(return_value=_mock_response(MOCK_AI_FINDINGS))
-
-    with patch("app.agents.ai_service.get_client", return_value=mock_client):
+    with patch("litellm.acompletion", new_callable=AsyncMock, return_value=_make_litellm_response(MOCK_AI_FINDINGS)):
         response = client.post("/api/review", json={
             "code": "def foo(x):\n    return eval(x)\n",
             "language": "python",

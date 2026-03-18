@@ -2,7 +2,6 @@ import json
 import pytest
 from unittest.mock import patch, AsyncMock, MagicMock
 from fastapi.testclient import TestClient
-from pathlib import Path
 from app.main import app
 
 client = TestClient(app)
@@ -14,9 +13,9 @@ TS_CODE = """function renderComment(comment: string) {
 """
 
 
-def _mock_response(text: str):
+def _make_litellm_response(text: str):
     mock = MagicMock()
-    mock.content = [MagicMock(text=text)]
+    mock.choices = [MagicMock(message=MagicMock(content=text))]
     return mock
 
 
@@ -25,10 +24,7 @@ def _parse_sse(text: str) -> list[dict]:
 
 
 def test_smoke_typescript_produces_findings():
-    mock_client = AsyncMock()
-    mock_client.messages.create = AsyncMock(return_value=_mock_response("[]"))
-
-    with patch("app.agents.ai_service.get_client", return_value=mock_client):
+    with patch("litellm.acompletion", new_callable=AsyncMock, return_value=_make_litellm_response("[]")):
         response = client.post("/api/review", json={"code": TS_CODE, "language": "typescript"})
 
     events = _parse_sse(response.text)

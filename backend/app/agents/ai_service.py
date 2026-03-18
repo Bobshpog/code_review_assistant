@@ -1,13 +1,16 @@
 import asyncio
 import logging
 from string import Template
-from anthropic import AnthropicBedrock, AsyncAnthropicBedrock
+import litellm
 from app.config import config
 from app.agents.prompts.security import SECURITY_PROMPT
 from app.agents.prompts.performance import PERFORMANCE_PROMPT
 from app.agents.prompts.quality import QUALITY_PROMPT
 
 logger = logging.getLogger(__name__)
+
+# Suppress litellm's verbose logging
+litellm.suppress_debug_info = True
 
 OUTPUT_FORMAT = """<output_format>
 Respond with ONLY a JSON array. No markdown, no explanation, no code fences.
@@ -35,34 +38,27 @@ REVIEWER_CONFIGS: list[tuple[str, str]] = [
     ("quality", QUALITY_SYSTEM),
 ]
 
-REVIEWER_MODEL = "anthropic.claude-haiku-4-5-20251001-v1:0"
-
-
-def get_client() -> AsyncAnthropicBedrock:
-    return AsyncAnthropicBedrock(api_key=config.bedrock_api_key.get_secret_value())
+REVIEWER_MODEL = "bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
 
 
 async def call_reviewer(
-    client: AsyncAnthropicBedrock,
     system_prompt: str,
     user_message: str,
     timeout: float = 15.0,
 ) -> str:
-    """Single Haiku call with timeout."""
+    """Single Haiku call via litellm with timeout."""
     response = await asyncio.wait_for(
-        client.messages.create(
+        litellm.acompletion(
             model=REVIEWER_MODEL,
             max_tokens=2048,
-            system=[{
-                "type": "text",
-                "text": system_prompt,
-                "cache_control": {"type": "ephemeral"},
-            }],
-            messages=[{"role": "user", "content": user_message}],
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_message},
+            ],
         ),
         timeout=timeout,
     )
-    return response.content[0].text
+    return response.choices[0].message.content
 
 
 async def run_parallel_reviewers(
@@ -70,9 +66,8 @@ async def run_parallel_reviewers(
     timeout: float = 15.0,
 ) -> dict[str, str]:
     """Run 3 reviewer agents in parallel."""
-    client = get_client()
     tasks = {
-        name: asyncio.create_task(call_reviewer(client, prompt, user_message, timeout))
+        name: asyncio.create_task(call_reviewer(prompt, user_message, timeout))
         for name, prompt in REVIEWER_CONFIGS
     }
 

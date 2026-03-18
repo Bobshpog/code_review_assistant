@@ -4,18 +4,15 @@ import pytest
 from app.agents.ai_service import run_parallel_reviewers, call_reviewer, REVIEWER_CONFIGS
 
 
-def _mock_response(text: str):
+def _make_litellm_response(text: str):
     mock = MagicMock()
-    mock.content = [MagicMock(text=text)]
+    mock.choices = [MagicMock(message=MagicMock(content=text))]
     return mock
 
 
 @pytest.mark.asyncio
 async def test_parallel_reviewers_all_succeed():
-    mock_client = AsyncMock()
-    mock_client.messages.create = AsyncMock(return_value=_mock_response('[]'))
-
-    with patch("app.agents.ai_service.get_client", return_value=mock_client):
+    with patch("litellm.acompletion", new_callable=AsyncMock, return_value=_make_litellm_response('[]')):
         results = await run_parallel_reviewers("test message", timeout=5.0)
 
     assert len(results) == 3
@@ -27,35 +24,29 @@ async def test_parallel_reviewers_all_succeed():
 async def test_parallel_reviewers_one_fails():
     call_count = 0
 
-    async def mock_create(**kwargs):
+    async def mock_acompletion(**kwargs):
         nonlocal call_count
         call_count += 1
         if call_count == 2:
             raise RuntimeError("API error")
-        return _mock_response('[{"category":"security","severity":"info","title":"t","description":"d","suggestion":"s"}]')
+        return _make_litellm_response('[{"category":"security","severity":"info","title":"t","description":"d","suggestion":"s"}]')
 
-    mock_client = AsyncMock()
-    mock_client.messages.create = mock_create
-
-    with patch("app.agents.ai_service.get_client", return_value=mock_client):
+    with patch("litellm.acompletion", new_callable=AsyncMock, side_effect=mock_acompletion):
         results = await run_parallel_reviewers("test", timeout=5.0)
 
     assert len(results) == 3
-    # One failed → "[]", two succeeded
+    # One failed -> "[]", two succeeded
     empty = [v for v in results.values() if v == "[]"]
     assert len(empty) >= 1
 
 
 @pytest.mark.asyncio
 async def test_parallel_reviewers_timeout():
-    async def slow_create(**kwargs):
+    async def slow_acompletion(**kwargs):
         await asyncio.sleep(60)
-        return _mock_response("[]")
+        return _make_litellm_response("[]")
 
-    mock_client = AsyncMock()
-    mock_client.messages.create = slow_create
-
-    with patch("app.agents.ai_service.get_client", return_value=mock_client):
+    with patch("litellm.acompletion", new_callable=AsyncMock, side_effect=slow_acompletion):
         results = await run_parallel_reviewers("test", timeout=0.1)
 
     assert len(results) == 3

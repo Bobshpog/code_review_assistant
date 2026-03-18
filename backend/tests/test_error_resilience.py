@@ -7,9 +7,9 @@ from app.main import app
 client = TestClient(app)
 
 
-def _mock_response(text: str):
+def _make_litellm_response(text: str):
     mock = MagicMock()
-    mock.content = [MagicMock(text=text)]
+    mock.choices = [MagicMock(message=MagicMock(content=text))]
     return mock
 
 
@@ -19,10 +19,7 @@ def _parse_sse(text: str) -> list[dict]:
 
 def test_claude_unavailable_still_returns_tool_findings():
     """If LLM fails, tool findings are still delivered."""
-    mock_client = AsyncMock()
-    mock_client.messages.create = AsyncMock(side_effect=RuntimeError("API unavailable"))
-
-    with patch("app.agents.ai_service.get_client", return_value=mock_client):
+    with patch("litellm.acompletion", new_callable=AsyncMock, side_effect=RuntimeError("API unavailable")):
         response = client.post("/api/review", json={
             "code": "import os\nx = 1\n",
             "language": "python",
@@ -47,10 +44,7 @@ def test_claude_unavailable_still_returns_tool_findings():
 
 def test_invalid_python_syntax_produces_syntax_finding():
     """Invalid syntax should produce a syntax-category finding (AI-1)."""
-    mock_client = AsyncMock()
-    mock_client.messages.create = AsyncMock(return_value=_mock_response("[]"))
-
-    with patch("app.agents.ai_service.get_client", return_value=mock_client):
+    with patch("litellm.acompletion", new_callable=AsyncMock, return_value=_make_litellm_response("[]")):
         response = client.post("/api/review", json={
             "code": "def foo(",
             "language": "python",

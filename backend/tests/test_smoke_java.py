@@ -21,9 +21,9 @@ JAVA_CODE = """public class FileProcessor {
 """
 
 
-def _mock_response(text: str):
+def _make_litellm_response(text: str):
     mock = MagicMock()
-    mock.content = [MagicMock(text=text)]
+    mock.choices = [MagicMock(message=MagicMock(content=text))]
     return mock
 
 
@@ -32,10 +32,7 @@ def _parse_sse(text: str) -> list[dict]:
 
 
 def test_smoke_java_produces_findings():
-    mock_client = AsyncMock()
-    mock_client.messages.create = AsyncMock(return_value=_mock_response("[]"))
-
-    with patch("app.agents.ai_service.get_client", return_value=mock_client):
+    with patch("litellm.acompletion", new_callable=AsyncMock, return_value=_make_litellm_response("[]")):
         response = client.post("/api/review", json={"code": JAVA_CODE, "language": "java"})
 
     events = _parse_sse(response.text)

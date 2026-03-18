@@ -1,9 +1,12 @@
+import os
 from pydantic import SecretStr, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+
 class AppConfig(BaseSettings):
-    bedrock_api_key: SecretStr = SecretStr("not-set")
-    model_id: str = "anthropic.claude-haiku-4-5-20251001-v1:0"
+    aws_bearer_token_bedrock: str = ""
+    aws_region_name: str = "us-east-1"
+    model_id: str = "bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
     max_tokens: int = Field(default=2048, ge=256, le=16384)
     max_code_length: int = Field(default=50_000, ge=100)
     rate_limit: str = "10/minute"
@@ -14,4 +17,11 @@ class AppConfig(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
+
 config = AppConfig()
+
+# Export to environment so litellm/boto3 can pick them up
+if config.aws_bearer_token_bedrock:
+    os.environ["AWS_BEARER_TOKEN_BEDROCK"] = config.aws_bearer_token_bedrock
+if config.aws_region_name:
+    os.environ["AWS_REGION_NAME"] = config.aws_region_name

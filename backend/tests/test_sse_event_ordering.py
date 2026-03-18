@@ -7,9 +7,9 @@ from app.main import app
 client = TestClient(app)
 
 
-def _mock_response(text: str):
+def _make_litellm_response(text: str):
     mock = MagicMock()
-    mock.content = [MagicMock(text=text)]
+    mock.choices = [MagicMock(message=MagicMock(content=text))]
     return mock
 
 
@@ -20,10 +20,7 @@ def _parse_types(response_text: str) -> list[str]:
 
 def test_sse_ordering_tools_before_agents():
     """tools_start -> findings -> tools_complete -> agent_start -> ... -> summary"""
-    mock_client = AsyncMock()
-    mock_client.messages.create = AsyncMock(return_value=_mock_response("[]"))
-
-    with patch("app.agents.ai_service.get_client", return_value=mock_client):
+    with patch("litellm.acompletion", new_callable=AsyncMock, return_value=_make_litellm_response("[]")):
         response = client.post("/api/review", json={"code": "x = 1\n", "language": "python"})
 
     types = _parse_types(response.text)
@@ -42,10 +39,7 @@ def test_sse_ordering_tools_before_agents():
 
 
 def test_sse_ordering_summary_is_last():
-    mock_client = AsyncMock()
-    mock_client.messages.create = AsyncMock(return_value=_mock_response("[]"))
-
-    with patch("app.agents.ai_service.get_client", return_value=mock_client):
+    with patch("litellm.acompletion", new_callable=AsyncMock, return_value=_make_litellm_response("[]")):
         response = client.post("/api/review", json={"code": "print('hello')\n", "language": "python"})
 
     types = _parse_types(response.text)
