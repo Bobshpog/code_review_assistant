@@ -35,7 +35,7 @@ def test_claude_unavailable_still_returns_tool_findings():
     # LLM failures are handled gracefully (individual reviewers return "[]"),
     # so we may get an "error" event OR the pipeline degrades silently.
     # Either way, summary must still be produced.
-    assert types[-1] == "summary"
+    assert "summary" in types
 
     # Tool findings should still be present (ruff catches unused import)
     findings = [e["finding"] for e in events if e["type"] == "finding"]

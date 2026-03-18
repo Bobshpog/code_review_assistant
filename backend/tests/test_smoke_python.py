@@ -122,5 +122,7 @@ def test_smoke_python_ends_with_summary(python_code):
         response = client.post("/api/review", json={"code": python_code, "language": "python"})
 
     events = _parse_sse(response.text)
-    assert events[-1]["type"] == "summary"
-    assert "score" in events[-1]
+    assert any(e["type"] == "summary" for e in events)
+    assert any(e["type"] == "report" for e in events)
+    summary = next(e for e in events if e["type"] == "summary")
+    assert "score" in summary

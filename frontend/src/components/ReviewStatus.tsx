@@ -12,6 +12,7 @@ const AGENT_LABELS: Record<string, string> = {
   security: "Security Review",
   performance: "Performance Review",
   quality: "Quality Review",
+  report: "Report Aggregation",
 };
 
 function StatusBadge({ status, label, error }: { status: string; label: string; error?: string }) {

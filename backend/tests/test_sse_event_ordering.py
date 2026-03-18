@@ -34,8 +34,12 @@ def test_sse_ordering_tools_before_agents():
         as_ = types.index("agent_start")
         assert tc < as_, f"tools_complete at {tc} but agent_start at {as_}"
 
-    # Last event must be summary
-    assert types[-1] == "summary"
+    # Summary must be present (no longer last due to report aggregator)
+    assert "summary" in types
+    # Report event must be present
+    assert "report" in types
+    # Last event must be agent_complete
+    assert types[-1] == "agent_complete"
 
 
 def test_sse_ordering_summary_is_last():
@@ -43,4 +47,9 @@ def test_sse_ordering_summary_is_last():
         response = client.post("/api/review", json={"code": "print('hello')\n", "language": "python"})
 
     types = _parse_types(response.text)
-    assert types[-1] == "summary"
+    # Summary must be present (no longer last due to report aggregator)
+    assert "summary" in types
+    # Report event must be present
+    assert "report" in types
+    # Last event must be agent_complete
+    assert types[-1] == "agent_complete"

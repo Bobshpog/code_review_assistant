@@ -32,4 +32,5 @@ class SSEEventType(StrEnum):
     AGENT_COMPLETE = "agent_complete"
     FINDING = "finding"
     SUMMARY = "summary"
+    REPORT = "report"
     ERROR = "error"

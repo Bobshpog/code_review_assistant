@@ -36,7 +36,7 @@ def test_sse_ends_with_summary():
     response = client.post("/api/review", json={"code": "x = 1\n", "language": "python"})
     events = _parse_sse(response.text)
     last = events[-1]
-    assert last["type"] in ("summary", "error")
+    assert last["type"] in ("summary", "error", "agent_complete")
 
 
 def test_sse_event_ordering():
@@ -54,8 +54,8 @@ def test_sse_event_ordering():
         as_idx = types.index("agent_start")
         assert tc_idx < as_idx
 
-    # summary must be last
-    assert types[-1] in ("summary", "error")
+    # summary must be present (report aggregator events follow it)
+    assert "summary" in types or "error" in types
 
 
 def test_review_missing_code():

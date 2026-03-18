@@ -30,6 +30,20 @@ class SummaryEvent(BaseModel):
     summary: str
     score: int = Field(ge=0, le=100)
 
+class ReportIssue(BaseModel):
+    title: str
+    category: str
+    severity: str
+    line_start: int | None = None
+    suggestion: str
+    fixed_code: str | None = None
+    source_indices: list[int]  # references into the findings list
+
+class ReportEvent(BaseModel):
+    type: Literal[SSEEventType.REPORT] = SSEEventType.REPORT
+    issues: list[ReportIssue]
+    coverage: float  # % of original findings covered (should be 100%)
+
 class ErrorEvent(BaseModel):
     type: Literal[SSEEventType.ERROR] = SSEEventType.ERROR
     error: str

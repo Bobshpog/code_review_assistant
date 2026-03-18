@@ -19,6 +19,7 @@ from app.guards.comment_stripper import strip_comments
 from app.format import number_lines, format_findings, build_user_message
 from app.agents.ai_service import run_parallel_reviewers, REVIEWER_CONFIGS
 from app.agents.extraction import extract_findings
+from app.agents.report_aggregator import aggregate_findings
 from app.post_processing import post_process
 
 logger = logging.getLogger(__name__)
@@ -89,6 +90,18 @@ async def run_review(
         logger.error(f"Reviewers failed: {e}", exc_info=True)
         yield sse(ErrorEvent(error="AI analysis failed", detail=str(e)))
 
-    # Post-processing: deterministic dedup, score, rank
+    if await request.is_disconnected():
+        return
+
+    # Post-processing: deterministic score + summary
     result = post_process(all_findings)
     yield sse(SummaryEvent(summary=result.summary, score=result.score))
+
+    # Report aggregation: AI groups related findings
+    # Runs after summary so the user sees the score immediately
+    yield sse(AgentStartEvent(agent="report"))
+    report = await aggregate_findings(all_findings, timeout=config.agent_timeout_seconds)
+    if report.coverage < 1.0:
+        logger.warning(f"Report coverage: {report.coverage:.0%} — some findings were missed by AI and auto-added")
+    yield sse(report)
+    yield sse(AgentCompleteEvent(agent="report", finding_count=len(report.issues)))

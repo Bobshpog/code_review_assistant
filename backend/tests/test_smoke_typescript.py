@@ -31,4 +31,5 @@ def test_smoke_typescript_produces_findings():
     findings = [e["finding"] for e in events if e["type"] == "finding"]
     # tree-sitter + semgrep should produce at least some findings
     assert response.status_code == 200
-    assert events[-1]["type"] == "summary"
+    assert any(e["type"] == "summary" for e in events)
+    assert any(e["type"] == "report" for e in events)

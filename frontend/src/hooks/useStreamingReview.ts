@@ -1,5 +1,10 @@
 import { useState, useCallback, useRef } from "react";
-import type { Finding, Language, Phase, AgentStatus, ReviewSummary, SSEEvent } from "../types/review";
+import type { Finding, Language, Phase, AgentStatus, ReviewSummary, ReportIssue, SSEEvent } from "../types/review";
+
+export interface ReportData {
+  issues: ReportIssue[];
+  coverage: number;
+}
 
 export function useStreamingReview() {
   const [findings, setFindings] = useState<Finding[]>([]);
@@ -7,8 +12,10 @@ export function useStreamingReview() {
     security: "pending",
     performance: "pending",
     quality: "pending",
+    report: "pending",
   });
   const [summary, setSummary] = useState<ReviewSummary | null>(null);
+  const [report, setReport] = useState<ReportData | null>(null);
   const [toolStats, setToolStats] = useState<{ findings: number; errors: number } | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -22,11 +29,12 @@ export function useStreamingReview() {
 
     setFindings([]);
     setSummary(null);
+    setReport(null);
     setToolStats(null);
     setError(null);
     setAgentErrors({});
     setPhase("tools");
-    setAgents({ security: "pending", performance: "pending", quality: "pending" });
+    setAgents({ security: "pending", performance: "pending", quality: "pending", report: "pending" });
 
     try {
       const response = await fetch("/api/review", {
@@ -93,6 +101,9 @@ export function useStreamingReview() {
               break;
             case "summary":
               setSummary({ summary: event.summary, score: event.score });
+              break;
+            case "report":
+              setReport({ issues: event.issues, coverage: event.coverage });
               setPhase("done");
               break;
             case "error":
@@ -103,7 +114,6 @@ export function useStreamingReview() {
         }
       }
 
-      // If we reach end of stream without summary, mark as done
       setPhase((prev) => (prev === "agents" ? "done" : prev));
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
@@ -117,5 +127,5 @@ export function useStreamingReview() {
     setPhase("idle");
   }, []);
 
-  return { findings, agents, agentErrors, summary, toolStats, phase, error, startReview, cancelReview };
+  return { findings, agents, agentErrors, summary, report, toolStats, phase, error, startReview, cancelReview };
 }

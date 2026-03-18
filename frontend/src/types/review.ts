@@ -28,6 +28,17 @@ export interface ReviewSummary {
   score: number;
 }
 
+// AI-aggregated report issue (grouped findings)
+export interface ReportIssue {
+  title: string;
+  category: string;
+  severity: string;
+  line_start: number | null;
+  suggestion: string;
+  fixed_code: string | null;
+  source_indices: number[]; // indices into the findings array
+}
+
 // SSE events (discriminated union on `type`)
 export type SSEEvent =
   | { type: "tools_start" }
@@ -36,4 +47,5 @@ export type SSEEvent =
   | { type: "agent_start"; agent: string }
   | { type: "agent_complete"; agent: string; finding_count: number; error?: string }
   | { type: "summary"; summary: string; score: number }
+  | { type: "report"; issues: ReportIssue[]; coverage: number }
   | { type: "error"; error: string; detail?: string };

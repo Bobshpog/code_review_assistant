@@ -20,7 +20,7 @@ function App() {
   const [activeTab, setActiveTab] = useState<Tab>("findings");
   const editorRef = useRef<CodeEditorHandle>(null);
 
-  const { findings, agents, agentErrors, summary, toolStats, phase, error, startReview, cancelReview } =
+  const { findings, agents, agentErrors, summary, report, toolStats, phase, error, startReview, cancelReview } =
     useStreamingReview();
 
   const handleReview = useCallback(() => {
@@ -36,7 +36,6 @@ function App() {
   }, []);
 
   const isReviewing = phase === "tools" || phase === "agents";
-  const isComplete = phase === "done";
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -111,8 +110,8 @@ function App() {
                   }`}
                 >
                   Report
-                  {isComplete && <span className="ml-1.5 text-green-500 text-xs">✓</span>}
-                  {!isComplete && phase !== "idle" && (
+                  {report && <span className="ml-1.5 text-green-500 text-xs">✓ {report.issues.length}</span>}
+                  {!report && phase !== "idle" && (
                     <span className="ml-1.5 text-gray-400 text-xs">pending</span>
                   )}
                 </button>
@@ -124,7 +123,7 @@ function App() {
                   <FindingsList findings={findings} onLineClick={handleLineClick} />
                 )}
                 {activeTab === "report" && (
-                  <ReportView findings={findings} onLineClick={handleLineClick} isComplete={isComplete} />
+                  <ReportView report={report} findings={findings} onLineClick={handleLineClick} />
                 )}
               </div>
             </>

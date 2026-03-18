@@ -37,4 +37,5 @@ def test_smoke_java_produces_findings():
 
     events = _parse_sse(response.text)
     assert response.status_code == 200
-    assert events[-1]["type"] == "summary"
+    assert any(e["type"] == "summary" for e in events)
+    assert any(e["type"] == "report" for e in events)
