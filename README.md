@@ -13,7 +13,7 @@ User → POST /api/review → FastAPI Backend
                               │
               ┌───────────────┼───────────────┐
               │               │               │
-         tree-sitter      semgrep         ruff/lizard/biome
+         tree-sitter      semgrep         ruff/lizard
          (syntax)        (security)       (style/perf/quality)
               │               │               │
               └───────────────┼───────────────┘
@@ -35,7 +35,7 @@ User → POST /api/review → FastAPI Backend
 ```
 
 **Three-layer design:**
-1. **Layer 1 (Deterministic):** 5 static analysis tools run in parallel (~0.5s). Every applicable tool runs on every submission — guaranteed, no LLM gatekeeping.
+1. **Layer 1 (Deterministic):** 4 static analysis tools run in parallel (~0.5s). Every applicable tool runs on every submission — guaranteed, no LLM gatekeeping.
 2. **Layer 2 (AI Reviewers):** 3 Claude Haiku reviewers (security, performance, quality) run in parallel (~1s). Each receives tool findings as context and adds deeper, contextual analysis.
 3. **Post-processing:** Deterministic dedup and severity-based ranking. No LLM needed.
 4. **Layer 3 (Report Aggregation):** A 4th Claude Haiku call groups semantically related findings into distinct issues with validated coverage — every original finding must appear in exactly one group.
@@ -66,12 +66,6 @@ git clone <repo-url> && cd code_review_assistant
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-
-# Install biome binary (macOS ARM)
-mkdir -p bin
-curl -L https://github.com/biomejs/biome/releases/latest/download/biome-darwin-arm64 \
-  -o bin/biome && chmod +x bin/biome
-# Linux: replace biome-darwin-arm64 with biome-linux-x64
 
 # Configure API key
 cp .env.example .env
@@ -141,7 +135,7 @@ Returns `{"status": "ok"}`.
 |-------|-----------|
 | Backend | Python 3.12, FastAPI, Pydantic v2 |
 | AI | Claude Haiku 4.5 via AWS Bedrock, accessed through litellm |
-| Static Analysis | tree-sitter, semgrep, ruff, lizard, biome |
+| Static Analysis | tree-sitter, semgrep, ruff, lizard |
 | Frontend | React 19, TypeScript, Vite 8, CodeMirror 6, Tailwind CSS v4 |
 | Infrastructure | Docker, nginx (SSE proxy) |
 
@@ -158,15 +152,14 @@ Returns `{"status": "ok"}`.
 | Comment stripping (not classification) | Eliminates the prompt injection vector entirely. No BERT model, no false positives, <1ms. |
 | CodeMirror 6 (not Monaco) | 43% smaller bundle, mobile support, native line scrolling API. |
 | SSE via fetch (not EventSource) | EventSource only supports GET. We POST the code body. |
-| 5 tools (not 8) | ruff includes pyflakes + bandit rules. No redundancy, each tool has a distinct purpose. |
+| 4 tools (not 8) | ruff includes pyflakes + bandit rules. No redundancy, each tool has a distinct purpose. All `pip install`-able, no standalone binaries. |
 
 ## Known Limitations
 
 - **No persistence**: Reviews are stateless. No history or saved reviews.
 - **No authentication**: Rate limiting by IP only (10 req/min via slowapi).
-- **Java has fewer tools**: 3 deterministic tools vs 4 for Python/TypeScript. Claude compensates.
+- **Java has fewer tools**: 3 deterministic tools vs 4 for Python. Claude compensates.
 - **Single-file only**: No multi-file or project analysis.
-- **Biome requires binary**: Standalone Rust binary, installed in Docker or manually.
 - **Semgrep image size**: ~500MB in Docker due to rule database.
 
 ## Testing
@@ -207,7 +200,7 @@ code_review_assistant/
 │   │   ├── post_processing.py   # Deterministic dedup, rank, summary
 │   │   ├── format.py            # number_lines, format_findings, build_user_message
 │   │   ├── models/              # Pydantic models (Finding, SSE events, request/response)
-│   │   ├── tools/               # 5 tool wrappers (tree-sitter, semgrep, ruff, lizard, biome) + ToolRunner
+│   │   ├── tools/               # 4 tool wrappers (tree-sitter, semgrep, ruff, lizard) + ToolRunner
 │   │   ├── agents/              # AI service (litellm), extraction, prompts, report aggregator
 │   │   └── guards/              # Comment stripping (tree-sitter based)
 │   ├── tests/                   # pytest suite (unit + integration)

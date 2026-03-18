@@ -25,8 +25,5 @@ frontend/dist/
 *.swo
 .DS_Store
 
-# Biome binary
-backend/bin/
-
 # Docker
 .docker/

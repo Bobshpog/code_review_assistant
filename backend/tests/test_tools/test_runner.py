@@ -51,7 +51,7 @@ class SlowTool(StaticAnalysisTool):
 
 
 class TSOnlyTool(StaticAnalysisTool):
-    name = Source.BIOME
+    name = Source.SEMGREP
     supported_languages = frozenset({Language.TYPESCRIPT})
     categories = frozenset({Category.STYLE})
 
@@ -91,7 +91,7 @@ async def test_runner_filters_by_language():
     runner = ToolRunner([MockTool(), TSOnlyTool()], timeout=5.0)
     result = await runner.run_all("code", Language.TYPESCRIPT)
     assert len(result.results) == 1
-    assert result.results[0].source == Source.BIOME
+    assert result.results[0].source == Source.SEMGREP
 
 
 @pytest.mark.asyncio

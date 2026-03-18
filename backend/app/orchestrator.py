@@ -14,7 +14,6 @@ from app.tools.treesitter_tool import TreeSitterTool
 from app.tools.semgrep_tool import SemgrepTool
 from app.tools.ruff_tool import RuffTool
 from app.tools.lizard_tool import LizardTool
-from app.tools.biome_tool import BiomeTool
 from app.guards.comment_stripper import strip_comments
 from app.format import number_lines, format_findings, build_user_message
 from app.agents.ai_service import run_parallel_reviewers, REVIEWER_CONFIGS
@@ -24,7 +23,7 @@ from app.post_processing import post_process
 
 logger = logging.getLogger(__name__)
 
-ALL_TOOLS = [TreeSitterTool(), SemgrepTool(), RuffTool(), LizardTool(), BiomeTool()]
+ALL_TOOLS = [TreeSitterTool(), SemgrepTool(), RuffTool(), LizardTool()]
 
 
 def sse(event: BaseModel) -> str:

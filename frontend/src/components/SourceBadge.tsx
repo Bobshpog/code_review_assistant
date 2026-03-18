@@ -5,7 +5,6 @@ const SOURCE_COLORS: Record<Source, string> = {
   semgrep: "bg-orange-100 text-orange-700",
   lizard: "bg-teal-100 text-teal-700",
   ruff: "bg-blue-100 text-blue-700",
-  biome: "bg-cyan-100 text-cyan-700",
   ai: "bg-indigo-100 text-indigo-700",
 };
 

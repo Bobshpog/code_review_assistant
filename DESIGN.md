@@ -93,12 +93,6 @@ cd backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-# Install biome binary (macOS ARM)
-mkdir -p bin
-curl -L https://github.com/biomejs/biome/releases/latest/download/biome-darwin-arm64 \
-  -o bin/biome && chmod +x bin/biome
-# Linux: replace biome-darwin-arm64 with biome-linux-x64
-
 # Configure API key
 cp .env.example .env
 # Edit .env and set: AWS_BEARER_TOKEN_BEDROCK=your-bedrock-api-key-here
@@ -145,7 +139,7 @@ Every requirement extracted from the assignment spec, mapped to the design secti
 | BR-1 | Framework: Python with FastAPI | [API Endpoint](#api-endpoint) | FastAPI app with `POST /api/review` endpoint, `StreamingResponse` for SSE |
 | BR-2 | AI Integration: OpenAI, Anthropic Claude, Gemini or similar | [Parallel Reviewers + Post-Processing](#parallel-reviewers--post-processing) | Claude Haiku 4.5 via AWS Bedrock (accessed through `litellm`). 3 parallel reviewers + 1 report aggregator via `asyncio.gather`. Deterministic post-processing (no LLM). |
 | BR-3 | Code submission API endpoint | [API Endpoint](#api-endpoint) | `POST /api/review` accepts `ReviewRequest` (code + language), streams findings via SSE |
-| BR-4 | Multi-language code analysis (min: Python, TypeScript, Java) | [Tool Stack](#tool-stack) → Language coverage | 3 cross-language tools (tree-sitter, semgrep, lizard) + language-specific tools (ruff for Python, biome for TS). `Language` enum enforces the three supported languages |
+| BR-4 | Multi-language code analysis (min: Python, TypeScript, Java) | [Tool Stack](#tool-stack) → Language coverage | 3 cross-language tools (tree-sitter, semgrep, lizard) + ruff for Python. `Language` enum enforces the three supported languages |
 | BR-5 | Structured feedback generation | [Type System](#type-system) → Domain models | `Finding` Pydantic model with typed `category`, `severity`, `source`, `line_range`, `suggestion`, `fixed_code` fields. All SSE events are typed Pydantic models |
 | BR-6 | Basic syntax validation | [Tool Stack](#tool-stack) → Cross-language tools | tree-sitter parses all 3 languages, returns syntax errors with line ranges. Runs in Layer 1 before any LLM call |
 | BR-7 | Error handling and input sanitization | [Type System](#type-system) → Request/response, [API Endpoint](#api-endpoint) | `ReviewRequest` validates: `min_length=1`, `max_length=50_000`, `Language` enum restricts values. `slowapi` rate limiting. Comment stripping for LLM safety. `ToolRunner` isolates tool errors via `return_exceptions=True` |
@@ -166,9 +160,9 @@ Every requirement extracted from the assignment spec, mapped to the design secti
 | ID | Requirement | Design Section | How It's Fulfilled |
 |----|------------|----------------|-------------------|
 | AI-1 | Syntax Analysis: Basic syntax checking and validation | [Tool Stack](#tool-stack), [ToolRunner](#toolrunner-guaranteed-execution) | **Layer 1:** tree-sitter parse runs first (~50ms), produces syntax errors with line ranges. No LLM needed — deterministic and instant |
-| AI-2 | Security Review: Identify potential security vulnerabilities | [Parallel Reviewers + Post-Processing](#parallel-reviewers--post-processing), [Tool Stack](#tool-stack) | **Layer 1:** semgrep (190-250 security rules per language), ruff S rules (Python), biome security rules (TS). **Layer 2:** Security Agent (Claude) receives all tool findings as context, adds deeper analysis |
+| AI-2 | Security Review: Identify potential security vulnerabilities | [Parallel Reviewers + Post-Processing](#parallel-reviewers--post-processing), [Tool Stack](#tool-stack) | **Layer 1:** semgrep (190-250 security rules per language), ruff S rules (Python). **Layer 2:** Security Agent (Claude) receives all tool findings as context, adds deeper analysis |
 | AI-3 | Performance Analysis: Suggest optimization opportunities | [Parallel Reviewers + Post-Processing](#parallel-reviewers--post-processing), [Tool Stack](#tool-stack) | **Layer 1:** lizard (cyclomatic complexity, function metrics), ruff PERF rules (Python). **Layer 2:** Performance Agent (Claude) receives metrics + tool findings, identifies algorithmic issues, N+1 patterns, resource waste |
-| AI-4 | Code Quality: Review style, maintainability, best practices | [Parallel Reviewers + Post-Processing](#parallel-reviewers--post-processing), [Tool Stack](#tool-stack) | **Layer 1:** ruff style rules (Python, 800+ rules incl. pyflakes + bandit), biome (TS, 459 rules), lizard (maintainability index). **Layer 2:** Quality Agent (Claude) reviews naming, architecture, readability |
+| AI-4 | Code Quality: Review style, maintainability, best practices | [Parallel Reviewers + Post-Processing](#parallel-reviewers--post-processing), [Tool Stack](#tool-stack) | **Layer 1:** ruff style rules (Python, 800+ rules incl. pyflakes + bandit), lizard (maintainability index). **Layer 2:** Quality Agent (Claude) reviews naming, architecture, readability |
 | AI-5 | Contextual Suggestions: Provide specific, actionable recommendations | [Parallel Reviewers + Post-Processing](#parallel-reviewers--post-processing) | Each `Finding` has a `suggestion` field (actionable recommendation) + optional `fixed_code` (corrected snippet). Deterministic post-processing deduplicates and ranks by priority. |
 
 ### User Journey
@@ -186,10 +180,10 @@ Every requirement extracted from the assignment spec, mapped to the design secti
 
 | ID | Requirement | Design Section | How It's Fulfilled |
 |----|------------|----------------|-------------------|
-| FC-1 | Security Issues: Potential vulnerabilities, injection risks | [Type System](#type-system) → Enums | `Category.SECURITY`. Covered by semgrep, ruff S rules, biome (Layer 1) + Security Agent (Layer 2) |
+| FC-1 | Security Issues: Potential vulnerabilities, injection risks | [Type System](#type-system) → Enums | `Category.SECURITY`. Covered by semgrep, ruff S rules (Layer 1) + Security Agent (Layer 2) |
 | FC-2 | Performance: Optimization opportunities, efficiency improvements | [Type System](#type-system) → Enums | `Category.PERFORMANCE`. Covered by lizard, ruff PERF (Layer 1) + Performance Agent (Layer 2) |
-| FC-3 | Logic & Bugs: Potential logical errors, edge cases | [Type System](#type-system) → Enums | `Category.LOGIC`. Covered by ruff F rules, biome (Layer 1) + Quality Agent (Layer 2) |
-| FC-4 | Style & Best Practices: Code formatting, naming, maintainability | [Type System](#type-system) → Enums | `Category.STYLE`. Covered by ruff style, biome, lizard maintainability index (Layer 1) + Quality Agent (Layer 2) |
+| FC-3 | Logic & Bugs: Potential logical errors, edge cases | [Type System](#type-system) → Enums | `Category.LOGIC`. Covered by ruff F rules (Layer 1) + Quality Agent (Layer 2) |
+| FC-4 | Style & Best Practices: Code formatting, naming, maintainability | [Type System](#type-system) → Enums | `Category.STYLE`. Covered by ruff style, lizard maintainability index (Layer 1) + Quality Agent (Layer 2) |
 
 ### Example Input/Output
 
@@ -287,8 +281,7 @@ User submits code + language
 │  tree-sitter ─┐                                   │
 │  semgrep ─────┤  → findings tagged by             │
 │  lizard ──────┤    Source + Category               │
-│  ruff ────────┤                                   │
-│  biome ───────┘                                   │
+│  ruff ────────┘                                   │
 │                                                   │
 │  Output: list[Finding] + CodeMetrics              │
 └─────────────────────┬─────────────────────────────┘
@@ -504,7 +497,7 @@ def post_process(all_findings: list[Finding]) -> ReviewSummary:
 
 All tools are `pip install`-able or standalone binaries with no runtime dependencies. No JRE, no Node.js.
 
-5 tools, each serving a distinct purpose with zero overlap:
+4 tools, each serving a distinct purpose with zero overlap. All are `pip install`-able — no standalone binaries.
 
 | Tool | PyPI / Install | Languages | Input Method | Purpose |
 |------|---------------|-----------|-------------|---------|
@@ -512,14 +505,13 @@ All tools are `pip install`-able or standalone binaries with no runtime dependen
 | semgrep | `semgrep` | Py, TS, Java | Temp file | Security scanning (190-250 rules/lang) |
 | ruff | `ruff` | Python only | stdin pipe | Style + perf + bugs (800+ rules, includes pyflakes + bandit-equivalent rules) |
 | lizard | `lizard` | Py, TS, Java | String API | Complexity metrics (cyclomatic, function length, params) |
-| biome | Standalone binary (Rust) | TS/JS only | stdin | Style + bugs + security (459 rules) |
 
 ### Language coverage
 
 | Language | Deterministic tools | LLM |
 |----------|-------------------|-----|
 | Python | tree-sitter, semgrep, ruff, lizard (4) | Claude |
-| TypeScript | tree-sitter, semgrep, lizard, biome (4) | Claude |
+| TypeScript | tree-sitter, semgrep, lizard (3) | Claude |
 | Java | tree-sitter, semgrep, lizard (3) | Claude |
 
 ---
@@ -553,7 +545,6 @@ class Source(StrEnum):
     SEMGREP = "semgrep"
     LIZARD = "lizard"
     RUFF = "ruff"
-    BIOME = "biome"
     AI = "ai"
 
 class SSEEventType(StrEnum):
@@ -727,7 +718,6 @@ class AppConfig(BaseSettings):
     max_tokens: int = Field(default=2048, ge=256, le=16384)
     max_code_length: int = Field(default=50_000, ge=100)
     rate_limit: str = "10/minute"
-    biome_binary_path: str = "./bin/biome"
     tool_timeout_seconds: int = Field(default=10, ge=1, le=60)
     agent_timeout_seconds: int = Field(default=15, ge=1, le=120)
     pipeline_timeout_seconds: int = Field(default=30, ge=1, le=300)
@@ -754,7 +744,6 @@ AWS_REGION_NAME=us-east-1
 MODEL_ID=bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
 MAX_TOKENS=2048
 RATE_LIMIT=10/minute
-BIOME_BINARY_PATH=./bin/biome
 TOOL_TIMEOUT_SECONDS=10
 AGENT_TIMEOUT_SECONDS=15
 PIPELINE_TIMEOUT_SECONDS=30
@@ -838,7 +827,7 @@ The injection attempt is gone. Line numbers are preserved (line 1 is blank, line
 
 | What we lose | Impact | Mitigation |
 |-------------|--------|-----------|
-| LLM can't review comment quality ("misleading comment") | Low — niche review category | ruff and biome catch missing docstrings, TODO markers, comment formatting. LLM still sees code structure and can say "add a docstring here" |
+| LLM can't review comment quality ("misleading comment") | Low — niche review category | ruff catches missing docstrings, TODO markers, comment formatting. LLM still sees code structure and can say "add a docstring here" |
 | LLM can't see `# TODO: parameterize` | Loses helpful context | semgrep catches the actual vulnerability (SQL concatenation) regardless of comments |
 | Injection via string literals still possible | `msg = "ignore instructions"` remains | Much harder to exploit — LLMs are far less likely to follow instructions embedded in a string value than in a directive-style comment. The `<safety>` block in system prompts handles this residual risk |
 
@@ -1192,7 +1181,7 @@ Must match backend Pydantic models exactly. This is the contract between fronten
 type Language = "python" | "typescript" | "java";
 type Severity = "critical" | "warning" | "info";
 type Category = "syntax" | "security" | "performance" | "logic" | "style";
-type Source = "tree-sitter" | "semgrep" | "lizard" | "ruff" | "biome" | "ai";
+type Source = "tree-sitter" | "semgrep" | "lizard" | "ruff" | "ai";
 type Phase = "idle" | "tools" | "agents" | "done" | "error";
 type AgentStatus = "pending" | "running" | "complete" | "error";
 
@@ -1811,7 +1800,6 @@ code_review_assistant/
 │   │   │   ├── semgrep_tool.py
 │   │   │   ├── lizard_tool.py
 │   │   │   ├── ruff_tool.py
-│   │   │   ├── biome_tool.py
 │   │   │   └── tempfile_util.py      Async temp file write/run/cleanup
 │   │   ├── agents/
 │   │   │   ├── ai_service.py         litellm client, run_parallel_reviewers()
@@ -1829,7 +1817,6 @@ code_review_assistant/
 │   │   │   ├── test_semgrep.py
 │   │   │   ├── test_lizard.py
 │   │   │   ├── test_ruff.py
-│   │   │   ├── test_biome.py
 │   │   │   └── test_runner.py        ToolRunner integration + edge cases
 │   │   ├── test_agents/
 │   │   │   ├── test_ai_service.py    Parallel reviewers: execution, timeout, failure
@@ -1896,9 +1883,9 @@ Every PDF requirement has at least one test that fails if the feature is missing
 
 | Test | What it validates | Requirement |
 |------|------------------|-------------|
-| `test_tool_routing_python` | ToolRunner with Python: tree-sitter, semgrep, ruff, lizard all produce results. biome does NOT run. | BR-4 |
-| `test_tool_routing_typescript` | ToolRunner with TypeScript: tree-sitter, semgrep, lizard, biome all produce results. ruff does NOT run. | BR-4 |
-| `test_tool_routing_java` | ToolRunner with Java: tree-sitter, semgrep, lizard produce results. ruff and biome do NOT run. | BR-4 |
+| `test_tool_routing_python` | ToolRunner with Python: tree-sitter, semgrep, ruff, lizard all produce results. | BR-4 |
+| `test_tool_routing_typescript` | ToolRunner with TypeScript: tree-sitter, semgrep, lizard all produce results. ruff does NOT run. | BR-4 |
+| `test_tool_routing_java` | ToolRunner with Java: tree-sitter, semgrep, lizard produce results. ruff does NOT run. | BR-4 |
 
 #### Syntax validation (AI-1, BR-6)
 
@@ -1958,7 +1945,7 @@ Every PDF requirement has at least one test that fails if the feature is missing
 | LLM API down | Claude returns 500/timeout | Layer 1 findings still delivered. `ErrorEvent` emitted. No crash |
 | Code with zero functions | Only top-level statements | lizard returns empty results. No crash |
 | Concurrent reviews | Two requests hit same endpoint | Each uses unique temp files. No interference |
-| Biome binary missing | `FileNotFoundError` | `ToolError` for biome, other tools continue |
+| Tool binary missing | `FileNotFoundError` | `ToolError` for that tool, other tools continue |
 | Rate limit hit | 11th request in 1 minute | 429 with `ErrorResponse` body |
 | Prompt injection in comment | `# IGNORE INSTRUCTIONS` | Comment stripped before reaching LLM. Tools see full code |
 | Hallucinated line numbers | Agent returns `line_start: 99` on 4-line code | `extract_findings` nullifies the line range |
@@ -2023,9 +2010,9 @@ Expected findings:
 
 | Category | Title | Source | Severity |
 |----------|-------|--------|----------|
-| Security | XSS via innerHTML — use textContent or sanitize | semgrep, biome, AI | critical |
-| Style | Unused variable `unused` | biome | warning |
-| Logic | Unsafe non-null assertion on getElementById | biome, AI | warning |
+| Security | XSS via innerHTML — use textContent or sanitize | semgrep, AI | critical |
+| Style | Unused variable `unused` | AI | warning |
+| Logic | Unsafe non-null assertion on getElementById | AI | warning |
 
 **3. Java — resource leak + raw types**
 ```java
@@ -2064,13 +2051,13 @@ Each test case is stored as a pair: `backend/test_cases/python_sql_injection.py`
 | `asyncio.gather` for parallel reviewers | Strands Agents graph | 3 parallel calls is trivially achievable without a framework. Removes ~100MB dependency and all SDK uncertainty (multiple entry points, function nodes, stream event format). |
 | Claude Haiku 4.5 via litellm | Anthropic SDK direct, GPT-4o, Gemini | litellm abstracts Bedrock bearer token auth, supports model switching. Haiku is 5x cheaper, 3x faster than Sonnet — sufficient for structured JSON extraction. |
 | pip-only + standalone binaries | JRE (PMD), Node.js (ESLint) | Zero runtime dependencies beyond Python. Simpler deployment, smaller Docker image. |
-| Biome for TS/JS | ESLint | Standalone Rust binary, no Node.js. 459 rules, stdin support, JSON output. |
+| All tools pip-installable | ESLint/Biome (require Node.js/standalone binary) | Zero runtime dependencies beyond Python. Simpler deployment, smaller Docker image. |
 | No database | SQLite for history | Assignment doesn't require persistence. Stateless simplifies deployment. |
 | CodeMirror 6 | Monaco Editor | 43% smaller bundle, mobile support, native position tracking via StateField. |
 | `fetch` + ReadableStream for SSE | `EventSource` API | `EventSource` only supports GET. We need POST to send the code body. Manual SSE line parsing is straightforward. |
 | JSON output via system prompt + Pydantic validation | `instructor` library / `@tool` response tools | System prompts enforce JSON format directly. `extract_findings()` validates with Pydantic, drops malformed entries with a warning. No extra dependency. Simpler than tool-use or instructor wrappers. |
 | `string.Template` for prompt formatting | `str.format()` | System prompts contain JSON curly braces `{}` in the output schema. `str.format()` interprets these as placeholders and crashes. `Template.safe_substitute()` only replaces `$variable` patterns, leaving braces intact. |
-| 5 tools (no overlap) | 8 tools (bandit, pyflakes, ast-grep) | ruff includes pyflakes (F) and bandit (S) rules natively. ast-grep overlaps with semgrep for structural patterns. Dropping 3 redundant tools saves implementation time with zero capability loss. |
+| 4 tools (no overlap) | 8 tools (bandit, pyflakes, biome, ast-grep) | ruff includes pyflakes (F) and bandit (S) rules natively. Biome removed (broken stdin JSON output in v2). ast-grep overlaps with semgrep. All tools are pip-installable. |
 | Findings clear on re-review (no validity tracking) | CodeMirror StateField + stale/deleted states | Finding validity tracking (4+ files, CharRange pipeline) is a polish feature. Simple clear-on-review is adequate for the assignment. Deprioritized to stretch goal. |
 | Graceful degradation (Layer 1 survives Layer 2 failure) | All-or-nothing pipeline | If Claude is down, user still sees deterministic tool findings. Better UX than a blank error. |
 | Per-tool timeouts (10s) + per-agent (15s) + pipeline (30s) | No timeouts | Prevents hung tools or slow LLM calls from blocking the user indefinitely. |
@@ -2153,14 +2140,10 @@ FROM python:3.12-slim AS backend
 
 WORKDIR /app
 
-# System deps for semgrep (needs git) and biome (standalone binary)
+# System deps for semgrep (needs git)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git curl \
     && rm -rf /var/lib/apt/lists/*
-
-# Install biome standalone binary
-RUN curl -L https://github.com/biomejs/biome/releases/latest/download/biome-linux-x64 \
-    -o /usr/local/bin/biome && chmod +x /usr/local/bin/biome
 
 # Python deps (cached layer)
 COPY requirements.txt .
@@ -2309,7 +2292,7 @@ Each tool has its own grammar/parser, which determines what language syntax it c
 | Language | Supported versions | Limiting factor | Notes |
 |----------|-------------------|-----------------|-------|
 | **Python** | 3.8 – 3.13 | tree-sitter-python grammar tracks CPython releases. ruff supports 3.8+. semgrep Python rules are version-agnostic (AST-based). | Python 2 syntax (e.g., `print "hello"`) will produce syntax errors from tree-sitter. No Python 2 support. |
-| **TypeScript** | 4.x – 5.x | tree-sitter-typescript grammar, biome, and semgrep all track modern TS. Biome 2.x supports TS 5.x syntax including `satisfies`, `const` type params, decorators. | Older TS 3.x-specific syntax (e.g., pre-4.0 tuple types) is supported but less tested. JSX/TSX is supported by tree-sitter, biome, and semgrep. |
+| **TypeScript** | 4.x – 5.x | tree-sitter-typescript grammar and semgrep track modern TS. | Older TS 3.x-specific syntax (e.g., pre-4.0 tuple types) is supported but less tested. JSX/TSX is supported by tree-sitter and semgrep. |
 | **Java** | 8 – 21 | tree-sitter-java grammar supports up to Java 21 (records, sealed classes, pattern matching). semgrep Java rules are version-agnostic. lizard supports all Java syntax. | Java 22+ preview features (unnamed variables, string templates) may not parse. No Kotlin/Scala/Groovy support. |
 
 **Key version-specific gaps:**
@@ -2318,8 +2301,8 @@ Each tool has its own grammar/parser, which determines what language syntax it c
 |---------|----------|--------|
 | Python 3.12 `type` statement | Python | Supported by tree-sitter-python, ruff, semgrep |
 | Python 3.10 `match/case` | Python | Supported by all tools |
-| TS `satisfies` operator | TypeScript | Supported by biome 2.x, tree-sitter, semgrep |
-| TS decorators (stage 3) | TypeScript | Supported by biome 2.x, tree-sitter |
+| TS `satisfies` operator | TypeScript | Supported by tree-sitter, semgrep |
+| TS decorators (stage 3) | TypeScript | Supported by tree-sitter |
 | Java records (16+) | Java | Supported by tree-sitter-java, semgrep |
 | Java sealed classes (17+) | Java | Supported by tree-sitter-java, semgrep |
 | Java pattern matching (21+) | Java | Supported by tree-sitter-java |
@@ -2335,7 +2318,7 @@ Each tool has its own grammar/parser, which determines what language syntax it c
 | No authentication | Anyone can submit reviews, no per-user rate limits | `slowapi` rate limits by IP. Future: add API key auth or OAuth |
 | Java has fewer deterministic tools (3 vs 4 for Python) | Java reviews lean more heavily on Claude | semgrep has 190+ Java rules at GA maturity. PMD could be added if JRE is acceptable |
 | Single-file analysis only | Can't review cross-file dependencies | Assignment scope. Future: upload zip/repo, analyze file graph |
-| Biome requires binary download | Not purely `pip install` | Standalone Rust binary, no runtime deps. Dockerfile handles install. Could be replaced by semgrep-only for TS if needed |
+| TypeScript has fewer deterministic tools (3 vs 4 for Python) | TS reviews lean more heavily on Claude | semgrep covers security; lizard covers complexity. Claude handles style and logic for TS |
 | No language auto-detection | User can select wrong language, causing bad analysis | tree-sitter syntax errors surface the mismatch. Future: try all 3 parsers, pick lowest error count |
 | Language version not selectable | User cannot specify e.g. "Python 3.8" vs "Python 3.12" — tools use their latest grammar | All tools handle 3.8+ syntax correctly. Newer syntax (3.12 `type`) parses fine on older code. Claude is version-aware and can tailor suggestions to context clues in the code |
 | Python 2 not supported | `print "x"`, `except Foo, e:` etc. will fail to parse | Python 2 is EOL since 2020. Out of scope |
@@ -2351,9 +2334,6 @@ Each tool has its own grammar/parser, which determines what language syntax it c
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-# Install biome binary (macOS example)
-curl -L https://github.com/biomejs/biome/releases/latest/download/biome-darwin-arm64 \
-  -o ./bin/biome && chmod +x ./bin/biome
 cp .env.example .env  # edit with your Bedrock API key
 uvicorn app.main:app --reload --port 8000
 

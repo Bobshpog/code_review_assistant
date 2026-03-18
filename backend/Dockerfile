@@ -2,14 +2,10 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# System deps for semgrep (needs git) and biome (standalone binary)
+# System deps for semgrep (needs git)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git curl \
     && rm -rf /var/lib/apt/lists/*
-
-# Install biome standalone binary
-RUN curl -L https://github.com/biomejs/biome/releases/latest/download/biome-linux-x64 \
-    -o /usr/local/bin/biome && chmod +x /usr/local/bin/biome
 
 # Python deps (cached layer)
 COPY requirements.txt .

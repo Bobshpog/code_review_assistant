@@ -22,7 +22,6 @@ class Source(StrEnum):
     SEMGREP = "semgrep"
     LIZARD = "lizard"
     RUFF = "ruff"
-    BIOME = "biome"
     AI = "ai"
 
 class SSEEventType(StrEnum):

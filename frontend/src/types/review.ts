@@ -2,7 +2,7 @@
 export type Language = "python" | "typescript" | "java";
 export type Severity = "critical" | "warning" | "info";
 export type Category = "syntax" | "security" | "performance" | "logic" | "style";
-export type Source = "tree-sitter" | "semgrep" | "lizard" | "ruff" | "biome" | "ai";
+export type Source = "tree-sitter" | "semgrep" | "lizard" | "ruff" | "ai";
 export type Phase = "idle" | "tools" | "agents" | "done" | "error";
 export type AgentStatus = "pending" | "running" | "complete" | "error";
 
