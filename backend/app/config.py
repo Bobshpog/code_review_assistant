@@ -1,5 +1,5 @@
 import os
-from pydantic import SecretStr, Field
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
